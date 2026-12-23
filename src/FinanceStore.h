@@ -16,14 +16,28 @@ public:
 
     bool connected() const;
     QString status() const;
-    Q_INVOKABLE QVariantList recentTransactions(int limit = 8) const;
-    Q_INVOKABLE QString addTransaction(const QString &description, double amount, bool income);
+    Q_INVOKABLE bool connectDatabase(const QString &path);
+    Q_INVOKABLE QVariantList dictionary(const QString &kind, int parentId = 0) const;
+    Q_INVOKABLE QVariantList transactions(const QString &startDate, const QString &endDate, int accountId = 0) const;
+    Q_INVOKABLE QVariantMap monthlySummary(int year, int month) const;
+    Q_INVOKABLE QVariantList expenseBreakdown(const QString &startDate, const QString &endDate) const;
+    Q_INVOKABLE QVariantMap budget(const QString &month) const;
+    Q_INVOKABLE QString saveBudget(const QString &month, double income, const QVariantList &items);
+    Q_INVOKABLE QString addTransaction(const QString &date, int payeeId, double amount,
+                                       int subcategoryId, int memberId, int accountId,
+                                       const QString &note, bool income);
+    Q_INVOKABLE QString addDictionaryEntry(const QString &kind, const QString &name,
+                                           const QString &description = QString(), int parentId = 0);
 
 signals:
     void connectedChanged();
     void transactionsChanged();
+    void dictionariesChanged();
 
 private:
     QSqlDatabase m_database;
     QString m_connectionName;
+    QString m_databasePath;
+    QString m_status;
+    bool m_schemaReady {false};
 };

@@ -1,6 +1,7 @@
 #include "FinanceStore.h"
 
 #include <QDate>
+#include <QFileInfo>
 #include <QLocale>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -11,9 +12,7 @@ FinanceStore::FinanceStore(QObject *parent) : QObject(parent),
     m_connectionName(QStringLiteral("glmoney-modern-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)))
 {
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
-    m_database.setDatabaseName(QStringLiteral("./data_budzet.db"));
-    if (!m_database.open())
-        qWarning() << "GLMoney database unavailable:" << m_database.lastError().text();
+    connectDatabase(qEnvironmentVariable("GLMONEY_DB_PATH", QStringLiteral("./data_budzet.db")));
 }
 
 FinanceStore::~FinanceStore()
@@ -23,80 +22,265 @@ FinanceStore::~FinanceStore()
     QSqlDatabase::removeDatabase(m_connectionName);
 }
 
-bool FinanceStore::connected() const { return m_database.isOpen(); }
-QString FinanceStore::status() const
+bool FinanceStore::connected() const { return m_schemaReady && m_database.isOpen(); }
+QString FinanceStore::status() const { return m_status; }
+
+bool FinanceStore::connectDatabase(const QString &path)
 {
-    return connected() ? QStringLiteral("Połączono z data_budzet.db")
-                       : QStringLiteral("Tryb demonstracyjny · nie znaleziono ./data_budzet.db");
+    m_database.close();
+    m_databasePath = QFileInfo(path).absoluteFilePath();
+    m_schemaReady = false;
+    if (!QFileInfo::exists(m_databasePath)) {
+        m_status = QStringLiteral("Nie znaleziono bazy: %1").arg(m_databasePath);
+        emit connectedChanged();
+        return false;
+    }
+    m_database.setDatabaseName(m_databasePath);
+    if (!m_database.open()) {
+        m_status = m_database.lastError().text();
+        emit connectedChanged();
+        return false;
+    }
+    QSqlQuery check(m_database);
+    if (!check.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type='table'") )) {
+        m_status = check.lastError().text();
+        m_database.close();
+        emit connectedChanged();
+        return false;
+    }
+    QStringList tables;
+    while (check.next()) tables << check.value(0).toString().toLower();
+    const QStringList required {QStringLiteral("account"), QStringLiteral("category"), QStringLiteral("subcategory"),
+                                QStringLiteral("member"), QStringLiteral("payee"), QStringLiteral("transaction")};
+    for (const QString &table : required) {
+        if (!tables.contains(table)) {
+            m_status = QStringLiteral("Wybrany plik nie zawiera bazy GLMoney (brak tabeli %1).").arg(table);
+            m_database.close();
+            emit connectedChanged();
+            return false;
+        }
+    }
+    m_schemaReady = true;
+    m_status = QStringLiteral("Połączono z %1").arg(m_databasePath);
+    emit connectedChanged();
+    return true;
 }
 
-QVariantList FinanceStore::recentTransactions(int limit) const
+QVariantList FinanceStore::dictionary(const QString &kind, int parentId) const
 {
     QVariantList result;
     if (!connected()) return result;
-
+    QString sql;
+    if (kind == QStringLiteral("accounts")) sql = QStringLiteral("SELECT account_id AS id, name FROM Account ORDER BY name");
+    else if (kind == QStringLiteral("members")) sql = QStringLiteral("SELECT member_id AS id, name FROM Member ORDER BY name");
+    else if (kind == QStringLiteral("payees")) sql = QStringLiteral("SELECT payee_id AS id, name, subcategory_id FROM Payee ORDER BY name");
+    else if (kind == QStringLiteral("categories")) sql = QStringLiteral("SELECT category_id AS id, name FROM Category ORDER BY name");
+    else if (kind == QStringLiteral("subcategories")) sql = QStringLiteral("SELECT subcategory_id AS id, name, category_id AS parentId FROM Subcategory WHERE category_id = :parent ORDER BY name");
+    else return result;
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "SELECT t.transaction_id, t.[when], p.name, t.amount, t.note, a.name, t.multiplicand "
-        "FROM [Transaction] t "
-        "LEFT JOIN Payee p ON p.payee_id = t.payee_id "
-        "LEFT JOIN Account a ON a.account_id = t.acount_id "
-        "ORDER BY t.[when] DESC, t.transaction_id DESC LIMIT %1").arg(qBound(1, limit, 100)));
-    if (!query.exec()) {
-        qWarning() << "Unable to read GLMoney transactions:" << query.lastError().text();
-        return result;
-    }
-
+    query.prepare(sql);
+    if (kind == QStringLiteral("subcategories")) query.bindValue(QStringLiteral(":parent"), parentId);
+    if (!query.exec()) return result;
     while (query.next()) {
-        const bool income = query.value(6).toInt() > 0;
-        const QString name = query.value(2).toString().isEmpty()
-            ? QStringLiteral("Transakcja") : query.value(2).toString();
-        const double amount = query.value(3).toDouble();
-        const QDate date = QDate::fromString(query.value(1).toString().left(10), Qt::ISODate);
-        QVariantMap item;
-        item.insert(QStringLiteral("name"), name);
-        item.insert(QStringLiteral("detail"), query.value(5).toString());
-        item.insert(QStringLiteral("date"), date.isValid() ? QLocale(QLocale::Polish).toString(date, QStringLiteral("d MMM")) : query.value(1).toString());
-        item.insert(QStringLiteral("amount"), QStringLiteral("%1 %2 zł").arg(income ? QStringLiteral("+") : QStringLiteral("−"), QLocale(QLocale::Polish).toString(amount, 'f', 2)));
-        item.insert(QStringLiteral("income"), income);
-        item.insert(QStringLiteral("icon"), income ? QStringLiteral("↗") : QStringLiteral("−"));
-        item.insert(QStringLiteral("tint"), income ? QStringLiteral("#e8f7ef") : QStringLiteral("#fff1e8"));
-        item.insert(QStringLiteral("color"), income ? QStringLiteral("#209365") : QStringLiteral("#dc8251"));
+        QVariantMap item {{QStringLiteral("id"), query.value(QStringLiteral("id"))},
+                          {QStringLiteral("name"), query.value(QStringLiteral("name"))}};
+        if (kind == QStringLiteral("payees")) item.insert(QStringLiteral("subcategoryId"), query.value(QStringLiteral("subcategory_id")));
+        if (kind == QStringLiteral("subcategories")) item.insert(QStringLiteral("parentId"), query.value(QStringLiteral("parentId")));
         result.append(item);
     }
     return result;
 }
 
-QString FinanceStore::addTransaction(const QString &description, double amount, bool income)
+QVariantList FinanceStore::transactions(const QString &startDate, const QString &endDate, int accountId) const
 {
-    if (!connected()) {
-        return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    QVariantList result;
+    if (!connected()) return result;
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT t.transaction_id, t.[when], p.name AS payee, t.amount, t.note, a.name AS account, t.acount_id, t.multiplicand, "
+                                 "c.name AS category, s.name AS subcategory, m.name AS member "
+                                 "FROM [Transaction] t LEFT JOIN Payee p ON p.payee_id=t.payee_id "
+                                 "LEFT JOIN Account a ON a.account_id=t.acount_id "
+                                 "LEFT JOIN Subcategory s ON s.subcategory_id=t.category_id "
+                                 "LEFT JOIN Category c ON c.category_id=s.category_id "
+                                 "LEFT JOIN Member m ON m.member_id=t.member_id "
+                                 "WHERE date(t.[when]) BETWEEN date(:start) AND date(:end) AND (:account=0 OR t.acount_id=:account) "
+                                 "ORDER BY t.[when] DESC, t.transaction_id DESC"));
+    query.bindValue(QStringLiteral(":start"), startDate);
+    query.bindValue(QStringLiteral(":end"), endDate);
+    query.bindValue(QStringLiteral(":account"), accountId);
+    if (!query.exec()) { qWarning() << query.lastError(); return result; }
+    while (query.next()) {
+        const bool income = query.value(QStringLiteral("multiplicand")).toInt() > 0;
+        result.append(QVariantMap {
+            {QStringLiteral("id"), query.value(QStringLiteral("transaction_id"))},
+            {QStringLiteral("date"), query.value(QStringLiteral("when"))},
+            {QStringLiteral("payee"), query.value(QStringLiteral("payee"))},
+            {QStringLiteral("amount"), query.value(QStringLiteral("amount")).toDouble() * (income ? 1 : -1)},
+            {QStringLiteral("note"), query.value(QStringLiteral("note"))},
+            {QStringLiteral("account"), query.value(QStringLiteral("account"))},
+            {QStringLiteral("accountId"), query.value(QStringLiteral("acount_id"))},
+            {QStringLiteral("income"), income},
+            {QStringLiteral("category"), query.value(QStringLiteral("category"))},
+            {QStringLiteral("subcategory"), query.value(QStringLiteral("subcategory"))},
+            {QStringLiteral("member"), query.value(QStringLiteral("member"))}
+        });
     }
-    QSqlQuery accountQuery(m_database);
-    if (!accountQuery.exec(QStringLiteral("SELECT account_id FROM Account ORDER BY account_id LIMIT 1")) || !accountQuery.next()) {
-        return QStringLiteral("Dodaj konto w GLMoney przed zapisaniem transakcji.");
-    }
-    QSqlQuery payeeQuery(m_database);
-    payeeQuery.prepare(QStringLiteral("SELECT payee_id FROM Payee WHERE name = :name LIMIT 1"));
-    payeeQuery.bindValue(QStringLiteral(":name"), description.trimmed());
-    if (!payeeQuery.exec()) {
-        return payeeQuery.lastError().text();
-    }
-    QVariant payeeId;
-    if (payeeQuery.next()) payeeId = payeeQuery.value(0);
+    return result;
+}
 
-    QSqlQuery insert(m_database);
-    insert.prepare(QStringLiteral("INSERT INTO [Transaction] ([when], payee_id, amount, note, acount_id, multiplicand) "
-                                  "VALUES (:date, :payee, :amount, :note, :account, :direction)"));
-    insert.bindValue(QStringLiteral(":date"), QDate::currentDate().toString(Qt::ISODate));
-    insert.bindValue(QStringLiteral(":payee"), payeeId);
-    insert.bindValue(QStringLiteral(":amount"), amount);
-    insert.bindValue(QStringLiteral(":note"), payeeId.isValid() ? QString() : description.trimmed());
-    insert.bindValue(QStringLiteral(":account"), accountQuery.value(0));
-    insert.bindValue(QStringLiteral(":direction"), income ? 1 : -1);
-    if (!insert.exec()) {
-        return insert.lastError().text();
+QVariantMap FinanceStore::monthlySummary(int year, int month) const
+{
+    QVariantMap result {{QStringLiteral("income"), 0.0}, {QStringLiteral("expenses"), 0.0}, {QStringLiteral("balance"), 0.0}};
+    if (!connected()) return result;
+    const QDate first(year, month, 1);
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT COALESCE(SUM(CASE WHEN multiplicand > 0 THEN amount ELSE 0 END),0) income, "
+                                 "COALESCE(SUM(CASE WHEN multiplicand < 0 THEN amount ELSE 0 END),0) expenses, "
+                                 "COALESCE(SUM(amount * multiplicand),0) balance FROM [Transaction] "
+                                 "WHERE date([when]) BETWEEN date(:start) AND date(:end)"));
+    query.bindValue(QStringLiteral(":start"), first.toString(Qt::ISODate));
+    query.bindValue(QStringLiteral(":end"), first.addMonths(1).addDays(-1).toString(Qt::ISODate));
+    if (query.exec() && query.next()) {
+        result[QStringLiteral("income")] = query.value(QStringLiteral("income"));
+        result[QStringLiteral("expenses")] = query.value(QStringLiteral("expenses"));
+        result[QStringLiteral("balance")] = query.value(QStringLiteral("balance"));
     }
+    return result;
+}
+
+QVariantList FinanceStore::expenseBreakdown(const QString &startDate, const QString &endDate) const
+{
+    QVariantList result;
+    if (!connected()) return result;
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT c.name category, s.name subcategory, SUM(t.amount) amount FROM [Transaction] t "
+                                 "JOIN Subcategory s ON s.subcategory_id=t.category_id JOIN Category c ON c.category_id=s.category_id "
+                                 "WHERE t.multiplicand < 0 AND date(t.[when]) BETWEEN date(:start) AND date(:end) "
+                                 "GROUP BY c.category_id, s.subcategory_id ORDER BY amount DESC"));
+    query.bindValue(QStringLiteral(":start"), startDate);
+    query.bindValue(QStringLiteral(":end"), endDate);
+    if (!query.exec()) return result;
+    while (query.next()) result.append(QVariantMap {{QStringLiteral("category"), query.value(0)}, {QStringLiteral("subcategory"), query.value(1)}, {QStringLiteral("amount"), query.value(2)}});
+    return result;
+}
+
+QVariantMap FinanceStore::budget(const QString &month) const
+{
+    QVariantMap result {{QStringLiteral("income"), 0.0}, {QStringLiteral("items"), QVariantList()}};
+    if (!connected()) return result;
+    const QDate period = QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate);
+    if (!period.isValid()) return result;
+    QSqlQuery plan(m_database);
+    plan.prepare(QStringLiteral("SELECT home_budget_calculation_id, declared_income FROM Home_budget_calculation WHERE period BETWEEN :start AND :end ORDER BY period DESC LIMIT 1"));
+    plan.bindValue(QStringLiteral(":start"), period.toString(Qt::ISODate));
+    plan.bindValue(QStringLiteral(":end"), period.addMonths(1).addDays(-1).toString(Qt::ISODate));
+    if (!plan.exec() || !plan.next()) return result;
+    const int id = plan.value(0).toInt();
+    result[QStringLiteral("income")] = plan.value(1).toDouble();
+    QVariantList items;
+    QSqlQuery fixed(m_database);
+    fixed.prepare(QStringLiteral("SELECT fe.category_id, c.name, fe.amount FROM Fixed_expense fe JOIN Category c ON c.category_id=fe.category_id WHERE fe.home_budget_calculation=:id ORDER BY c.name"));
+    fixed.bindValue(QStringLiteral(":id"), id);
+    if (fixed.exec()) while (fixed.next()) items.append(QVariantMap {{QStringLiteral("categoryId"), fixed.value(0)}, {QStringLiteral("name"), fixed.value(1)}, {QStringLiteral("amount"), fixed.value(2).toDouble()}, {QStringLiteral("oneOff"), false}});
+    QSqlQuery oneOff(m_database);
+    oneOff.prepare(QStringLiteral("SELECT name, amount FROM One_off_expense WHERE home_budget_id=:id ORDER BY one_of_expense_id"));
+    oneOff.bindValue(QStringLiteral(":id"), id);
+    if (oneOff.exec()) while (oneOff.next()) items.append(QVariantMap {{QStringLiteral("categoryId"), 0}, {QStringLiteral("name"), oneOff.value(0)}, {QStringLiteral("amount"), oneOff.value(1).toDouble()}, {QStringLiteral("oneOff"), true}});
+    result[QStringLiteral("items")] = items;
+    return result;
+}
+
+QString FinanceStore::saveBudget(const QString &month, double income, const QVariantList &items)
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    const QDate period = QDate::fromString(month + QStringLiteral("-01"), Qt::ISODate);
+    if (!period.isValid() || income < 0) return QStringLiteral("Podaj prawidłowy miesiąc i dochód.");
+    if (!m_database.transaction()) return m_database.lastError().text();
+    int id = 0;
+    QSqlQuery lookup(m_database);
+    lookup.prepare(QStringLiteral("SELECT home_budget_calculation_id FROM Home_budget_calculation WHERE period BETWEEN :start AND :end ORDER BY period DESC LIMIT 1"));
+    lookup.bindValue(QStringLiteral(":start"), period.toString(Qt::ISODate));
+    lookup.bindValue(QStringLiteral(":end"), period.addMonths(1).addDays(-1).toString(Qt::ISODate));
+    if (!lookup.exec()) { m_database.rollback(); return lookup.lastError().text(); }
+    if (lookup.next()) id = lookup.value(0).toInt();
+    QSqlQuery plan(m_database);
+    if (id) {
+        plan.prepare(QStringLiteral("UPDATE Home_budget_calculation SET period=:period, declared_income=:income WHERE home_budget_calculation_id=:id"));
+        plan.bindValue(QStringLiteral(":id"), id);
+    } else {
+        plan.prepare(QStringLiteral("INSERT INTO Home_budget_calculation(period,declared_income) VALUES(:period,:income)"));
+    }
+    plan.bindValue(QStringLiteral(":period"), period.toString(Qt::ISODate));
+    plan.bindValue(QStringLiteral(":income"), income);
+    if (!plan.exec()) { m_database.rollback(); return plan.lastError().text(); }
+    if (!id) id = plan.lastInsertId().toInt();
+    QSqlQuery clearFixed(m_database);
+    clearFixed.prepare(QStringLiteral("DELETE FROM Fixed_expense WHERE home_budget_calculation=:id"));
+    clearFixed.bindValue(QStringLiteral(":id"), id);
+    QSqlQuery clearOneOff(m_database);
+    clearOneOff.prepare(QStringLiteral("DELETE FROM One_off_expense WHERE home_budget_id=:id"));
+    clearOneOff.bindValue(QStringLiteral(":id"), id);
+    if (!clearFixed.exec() || !clearOneOff.exec()) { const QString error = m_database.lastError().text(); m_database.rollback(); return error; }
+    for (const QVariant &entry : items) {
+        const QVariantMap item = entry.toMap();
+        if (item.value(QStringLiteral("amount")).toDouble() < 0) { m_database.rollback(); return QStringLiteral("Kwoty nie mogą być ujemne."); }
+        QSqlQuery insert(m_database);
+        if (item.value(QStringLiteral("oneOff")).toBool()) {
+            insert.prepare(QStringLiteral("INSERT INTO One_off_expense(name,amount,home_budget_id) VALUES(:name,:amount,:id)"));
+            insert.bindValue(QStringLiteral(":name"), item.value(QStringLiteral("name")));
+        } else {
+            insert.prepare(QStringLiteral("INSERT INTO Fixed_expense(category_id,amount,home_budget_calculation) VALUES(:category,:amount,:id)"));
+            insert.bindValue(QStringLiteral(":category"), item.value(QStringLiteral("categoryId")));
+        }
+        insert.bindValue(QStringLiteral(":amount"), item.value(QStringLiteral("amount")));
+        insert.bindValue(QStringLiteral(":id"), id);
+        if (!insert.exec()) { const QString error = insert.lastError().text(); m_database.rollback(); return error; }
+    }
+    if (!m_database.commit()) { const QString error = m_database.lastError().text(); m_database.rollback(); return error; }
+    return QString();
+}
+
+QString FinanceStore::addTransaction(const QString &date, int payeeId, double amount,
+                                     int subcategoryId, int memberId, int accountId,
+                                     const QString &note, bool income)
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    if (!QDate::fromString(date, Qt::ISODate).isValid() || amount <= 0 || accountId <= 0 || payeeId <= 0 || subcategoryId <= 0 || memberId <= 0)
+        return QStringLiteral("Uzupełnij datę, konto, kontrahenta, kategorię, centrum kosztów i kwotę.");
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("INSERT INTO [Transaction] ([when], payee_id, amount, category_id, member_id, note, acount_id, multiplicand) "
+                                 "VALUES (:date,:payee,:amount,:category,:member,:note,:account,:direction)"));
+    query.bindValue(QStringLiteral(":date"), date);
+    query.bindValue(QStringLiteral(":payee"), payeeId);
+    query.bindValue(QStringLiteral(":amount"), amount);
+    query.bindValue(QStringLiteral(":category"), subcategoryId);
+    query.bindValue(QStringLiteral(":member"), memberId);
+    query.bindValue(QStringLiteral(":note"), note);
+    query.bindValue(QStringLiteral(":account"), accountId);
+    query.bindValue(QStringLiteral(":direction"), income ? 1 : -1);
+    if (!query.exec()) return query.lastError().text();
     emit transactionsChanged();
+    return QString();
+}
+
+QString FinanceStore::addDictionaryEntry(const QString &kind, const QString &name, const QString &description, int parentId)
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty()) return QStringLiteral("Podaj nazwę.");
+    QString sql;
+    if (kind == QStringLiteral("accounts")) sql = QStringLiteral("INSERT INTO Account(name,description) VALUES(:name,:description)");
+    else if (kind == QStringLiteral("members")) sql = QStringLiteral("INSERT INTO Member(name) VALUES(:name)");
+    else if (kind == QStringLiteral("payees")) sql = QStringLiteral("INSERT INTO Payee(name,description,subcategory_id) VALUES(:name,:description,:parent)");
+    else if (kind == QStringLiteral("categories")) sql = QStringLiteral("INSERT INTO Category(name) VALUES(:name)");
+    else if (kind == QStringLiteral("subcategories")) sql = QStringLiteral("INSERT INTO Subcategory(name,category_id) VALUES(:name,:parent)");
+    else return QStringLiteral("Nieznany typ słownika.");
+    QSqlQuery query(m_database);
+    query.prepare(sql);
+    query.bindValue(QStringLiteral(":name"), trimmed);
+    query.bindValue(QStringLiteral(":description"), description.trimmed());
+    query.bindValue(QStringLiteral(":parent"), parentId);
+    if (!query.exec()) return query.lastError().text();
+    emit dictionariesChanged();
     return QString();
 }
