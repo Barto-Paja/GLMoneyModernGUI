@@ -21,7 +21,7 @@ public:
     Q_INVOKABLE bool connectDatabase(const QString &path);
     Q_INVOKABLE QVariantList dictionary(const QString &kind, int parentId = 0) const;
     Q_INVOKABLE QVariantMap payeeDetails(int payeeId) const;
-    Q_INVOKABLE QString updatePayeeSuggestion(int payeeId, int subcategoryId);
+    Q_INVOKABLE QString updatePayeeSuggestion(int payeeId, int subcategoryId, bool visible);
     Q_INVOKABLE QVariantList transactions(const QString &startDate, const QString &endDate, int accountId = 0) const;
     Q_INVOKABLE QVariantMap monthlySummary(int year, int month) const;
     Q_INVOKABLE QVariantList expenseBreakdown(const QString &startDate, const QString &endDate) const;

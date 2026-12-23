@@ -95,8 +95,10 @@ QVariantList FinanceStore::dictionary(const QString &kind, int parentId) const
     QString sql;
     if (kind == QStringLiteral("accounts")) sql = QStringLiteral("SELECT account_id AS id, name FROM Account ORDER BY name");
     else if (kind == QStringLiteral("members")) sql = QStringLiteral("SELECT member_id AS id, name FROM Member ORDER BY name");
-    else if (kind == QStringLiteral("payees")) sql = QStringLiteral("SELECT p.payee_id AS id, p.name, p.description, p.subcategory_id, s.name AS subcategory_name "
-                                                                        "FROM Payee p LEFT JOIN Subcategory s ON s.subcategory_id=p.subcategory_id ORDER BY p.name");
+    else if (kind == QStringLiteral("payees")) sql = QStringLiteral("SELECT p.payee_id AS id, p.name, p.description, p.subcategory_id, p.is_visible, s.name AS subcategory_name "
+                                                                        "FROM Payee p LEFT JOIN Subcategory s ON s.subcategory_id=p.subcategory_id WHERE p.is_visible=1 ORDER BY p.name");
+    else if (kind == QStringLiteral("payeesAll")) sql = QStringLiteral("SELECT p.payee_id AS id, p.name, p.description, p.subcategory_id, p.is_visible, s.name AS subcategory_name "
+                                                                           "FROM Payee p LEFT JOIN Subcategory s ON s.subcategory_id=p.subcategory_id ORDER BY p.is_visible DESC,p.name");
     else if (kind == QStringLiteral("categories")) sql = QStringLiteral("SELECT category_id AS id, name FROM Category ORDER BY name");
     else if (kind == QStringLiteral("subcategories")) sql = QStringLiteral("SELECT subcategory_id AS id, name, category_id AS parentId FROM Subcategory WHERE category_id = :parent ORDER BY name");
     else return result;
@@ -107,10 +109,11 @@ QVariantList FinanceStore::dictionary(const QString &kind, int parentId) const
     while (query.next()) {
         QVariantMap item {{QStringLiteral("id"), query.value(QStringLiteral("id"))},
                           {QStringLiteral("name"), query.value(QStringLiteral("name"))}};
-        if (kind == QStringLiteral("payees")) {
+        if (kind == QStringLiteral("payees") || kind == QStringLiteral("payeesAll")) {
             item.insert(QStringLiteral("subcategoryId"), query.value(QStringLiteral("subcategory_id")));
             item.insert(QStringLiteral("description"), query.value(QStringLiteral("description")));
             item.insert(QStringLiteral("subcategory"), query.value(QStringLiteral("subcategory_name")));
+            item.insert(QStringLiteral("visible"), query.value(QStringLiteral("is_visible")).toBool());
         }
         if (kind == QStringLiteral("subcategories")) item.insert(QStringLiteral("parentId"), query.value(QStringLiteral("parentId")));
         result.append(item);
@@ -123,24 +126,25 @@ QVariantMap FinanceStore::payeeDetails(int payeeId) const
     QVariantMap result;
     if (!connected() || payeeId <= 0) return result;
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("SELECT p.payee_id, p.name, p.description, p.subcategory_id, s.category_id "
+    query.prepare(QStringLiteral("SELECT p.payee_id, p.name, p.description, p.subcategory_id, s.category_id, p.is_visible "
                                  "FROM Payee p LEFT JOIN Subcategory s ON s.subcategory_id=p.subcategory_id WHERE p.payee_id=:id"));
     query.bindValue(QStringLiteral(":id"), payeeId);
     if (query.exec() && query.next()) result = QVariantMap {
         {QStringLiteral("id"), query.value(0)}, {QStringLiteral("name"), query.value(1)},
         {QStringLiteral("description"), query.value(2)}, {QStringLiteral("subcategoryId"), query.value(3)},
-        {QStringLiteral("categoryId"), query.value(4)}
+        {QStringLiteral("categoryId"), query.value(4)}, {QStringLiteral("visible"), query.value(5).toBool()}
     };
     return result;
 }
 
-QString FinanceStore::updatePayeeSuggestion(int payeeId, int subcategoryId)
+QString FinanceStore::updatePayeeSuggestion(int payeeId, int subcategoryId, bool visible)
 {
     if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
     if (payeeId <= 0 || subcategoryId <= 0) return QStringLiteral("Wybierz podkategorię.");
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("UPDATE Payee SET subcategory_id=:subcategory WHERE payee_id=:id"));
+    query.prepare(QStringLiteral("UPDATE Payee SET subcategory_id=:subcategory, is_visible=:visible WHERE payee_id=:id"));
     query.bindValue(QStringLiteral(":subcategory"), subcategoryId);
+    query.bindValue(QStringLiteral(":visible"), visible ? 1 : 0);
     query.bindValue(QStringLiteral(":id"), payeeId);
     if (!query.exec()) return query.lastError().text();
     if (query.numRowsAffected() == 0) return QStringLiteral("Nie znaleziono kontrahenta.");

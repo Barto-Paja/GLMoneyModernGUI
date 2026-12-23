@@ -132,18 +132,19 @@ ApplicationWindow {
         rows = financeStore.transactions(monthStart(), today(), 0)
         expenses = financeStore.expenseBreakdown(monthStart(), today())
         buildExpenseTree()
-        dictionaryRows = financeStore.dictionary(dictionaryKind)
+        dictionaryRows = financeStore.dictionary(dictionaryKind === "payees" ? "payeesAll" : dictionaryKind)
     }
     function loadSubcategories(categoryId) {
         selectedCategoryId = categoryId
         subcategoryRows = financeStore.dictionary("subcategories", categoryId)
     }
-    function refreshDictionary() { dictionaryRows = financeStore.dictionary(dictionaryKind) }
+    function refreshDictionary() { dictionaryRows = financeStore.dictionary(dictionaryKind === "payees" ? "payeesAll" : dictionaryKind) }
     function openPayeeEditor(payeeId) {
         var details = financeStore.payeeDetails(payeeId)
         payeeEditId = payeeId
         payeeEditName.text = details.name || ""
         payeeEditDescription.text = details.description || ""
+        payeeVisibleSwitch.checked = details.visible
         var categoryIndex = -1
         for (var i = 0; i < categoryRows.length; ++i)
             if (Number(categoryRows[i].id) === Number(details.categoryId)) { categoryIndex = i; break }
@@ -457,7 +458,7 @@ ApplicationWindow {
                             Rectangle { width: 28; height: 28; radius: 8; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
                             Column { Layout.fillWidth: true; spacing: 3
                                 Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: root.dictionaryKind === "payees" }
-                                Text { visible: root.dictionaryKind === "payees"; text: "Podpowiedź: " + (modelData.subcategory || "brak"); color: muted; font.pixelSize: 10 }
+                                Text { visible: root.dictionaryKind === "payees"; text: "Podpowiedź: " + (modelData.subcategory || "brak") + (modelData.visible ? "" : " · Ukryty"); color: modelData.visible ? muted : "#854f18"; font.pixelSize: 10 }
                             }
                             Text { text: "#" + modelData.id; color: muted; font.pixelSize: 10 }
                         }
@@ -493,6 +494,10 @@ ApplicationWindow {
             TextField { id: payeeEditName; readOnly: true; Layout.fillWidth: true }
             Label { text: "Opis"; color: ink; font.pixelSize: 11; font.bold: true }
             TextArea { id: payeeEditDescription; readOnly: true; Layout.fillWidth: true; Layout.preferredHeight: 64; wrapMode: TextArea.Wrap }
+            RowLayout { Layout.fillWidth: true
+                Label { text: "Widoczny na pozostałych listach"; color: ink; font.pixelSize: 11; font.bold: true; Layout.fillWidth: true }
+                Switch { id: payeeVisibleSwitch; text: checked ? "Tak" : "Nie"; checked: true }
+            }
             Label { text: "Kategoria sugerowanego kosztu"; color: ink; font.pixelSize: 11; font.bold: true }
             ComboBox { id: payeeEditCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex < 0 ? "Wybierz kategorię" : currentText
                 onActivated: { root.payeeEditSubcategories = financeStore.dictionary("subcategories", currentValue); payeeEditSubcategory.currentIndex = -1 }
@@ -502,7 +507,7 @@ ApplicationWindow {
             RowLayout { Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 Button { text: "Anuluj"; onClicked: payeeEditDialog.close() }
-                Button { text: "Zapisz"; highlighted: true; onClicked: { payeeEditError.text = financeStore.updatePayeeSuggestion(root.payeeEditId, payeeEditSubcategory.currentValue); if (!payeeEditError.text) { root.reload(); payeeEditDialog.close() } } }
+                Button { text: "Zapisz"; highlighted: true; onClicked: { payeeEditError.text = financeStore.updatePayeeSuggestion(root.payeeEditId, payeeEditSubcategory.currentValue, payeeVisibleSwitch.checked); if (!payeeEditError.text) { root.reload(); payeeEditDialog.close() } } }
             }
         }
     }
