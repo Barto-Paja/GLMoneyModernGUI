@@ -86,7 +86,7 @@ ApplicationWindow {
         reportEnd.text = isoDate(end)
         loadExpenseReport()
     }
-    function chooseReportPeriod(period) {
+    function periodBounds(period) {
         var now = new Date()
         var start, end
         if (period === "lastMonth") {
@@ -103,8 +103,18 @@ ApplicationWindow {
             start = new Date(now.getFullYear(), 0, 1)
             end = now
         }
+        return [start, end]
+    }
+    function chooseReportPeriod(period) {
+        var range = periodBounds(period)
         expandedExpenseCategories = ({})
-        setReportRange(start, end)
+        setReportRange(range[0], range[1])
+    }
+    function chooseTransactionPeriod(period) {
+        var range = periodBounds(period)
+        startDate.text = isoDate(range[0])
+        endDate.text = isoDate(range[1])
+        rows = financeStore.transactions(startDate.text, endDate.text, filterAccount.currentValue || 0)
     }
     function toggleExpenseCategory(name) {
         var next = Object.assign({}, expandedExpenseCategories)
@@ -270,6 +280,13 @@ ApplicationWindow {
                     Button { text: "Filtruj"; onClicked: root.rows = financeStore.transactions(startDate.text, endDate.text, filterAccount.currentValue || 0) }
                     Item { Layout.fillWidth: true }
                     Label { text: root.rows.length + " operacji"; color: muted }
+                }
+                RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 34; spacing: 8
+                    Label { text: "Szybki zakres:"; color: muted; font.pixelSize: 11 }
+                    Button { text: "Ostatni miesiąc"; onClicked: root.chooseTransactionPeriod("lastMonth") }
+                    Button { text: "Bieżący miesiąc"; onClicked: root.chooseTransactionPeriod("thisMonth") }
+                    Button { text: "Ostatni kwartał"; onClicked: root.chooseTransactionPeriod("lastQuarter") }
+                    Item { Layout.fillWidth: true }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 28
