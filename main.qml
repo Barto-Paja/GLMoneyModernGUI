@@ -41,6 +41,8 @@ ApplicationWindow {
     property var dictionaryRows: []
     property var accountRows: []
     property var payeeRows: []
+    property var transactionPayeeMatches: []
+    property int transactionPayeeId: 0
     property var memberRows: []
     property var categoryRows: []
     property var subcategoryRows: []
@@ -137,6 +139,21 @@ ApplicationWindow {
     function loadSubcategories(categoryId) {
         selectedCategoryId = categoryId
         subcategoryRows = financeStore.dictionary("subcategories", categoryId)
+    }
+    function searchTransactionPayees(query) {
+        var prefix = String(query || "").trim().toLocaleLowerCase()
+        var matches = []
+        for (var i = 0; i < payeeRows.length; ++i) {
+            var payee = payeeRows[i]
+            if (!prefix || String(payee.name).toLocaleLowerCase().indexOf(prefix) === 0)
+                matches.push(payee)
+        }
+        transactionPayeeMatches = matches.slice(0, 12)
+    }
+    function chooseTransactionPayee(payee) {
+        transactionPayeeId = Number(payee.id)
+        transactionPayeeSearch.text = payee.name
+        transactionPayeeSuggestions.close()
     }
     function refreshDictionary() { dictionaryRows = financeStore.dictionary(dictionaryKind === "payees" ? "payeesAll" : dictionaryKind) }
     function openPayeeEditor(payeeId) {
@@ -704,7 +721,44 @@ ApplicationWindow {
                 TextField { id: transactionAmount; placeholderText: "Kwota"; Layout.fillWidth: true; inputMethodHints: Qt.ImhFormattedNumbersOnly }
             }
             ComboBox { id: transactionAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz konto" : currentText }
-            ComboBox { id: transactionPayee; Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz kontrahenta" : currentText }
+            TextField {
+                id: transactionPayeeSearch
+                Layout.fillWidth: true
+                placeholderText: "Wpisz początek nazwy kontrahenta"
+                onTextEdited: {
+                    root.transactionPayeeId = 0
+                    root.searchTransactionPayees(text)
+                    if (root.transactionPayeeMatches.length) transactionPayeeSuggestions.open()
+                    else transactionPayeeSuggestions.close()
+                }
+                onAccepted: {
+                    var exact = null
+                    for (var i = 0; i < root.payeeRows.length; ++i)
+                        if (String(root.payeeRows[i].name).toLocaleLowerCase() === text.trim().toLocaleLowerCase()) { exact = root.payeeRows[i]; break }
+                    if (exact) root.chooseTransactionPayee(exact)
+                    else if (root.transactionPayeeMatches.length === 1) root.chooseTransactionPayee(root.transactionPayeeMatches[0])
+                }
+            }
+            Popup {
+                id: transactionPayeeSuggestions
+                parent: transactionPayeeSearch
+                x: 0
+                y: transactionPayeeSearch.height
+                width: transactionPayeeSearch.width
+                height: Math.min(260, Math.max(42, root.transactionPayeeMatches.length * 38))
+                padding: 2
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                contentItem: ListView {
+                    clip: true
+                    model: root.transactionPayeeMatches
+                    delegate: ItemDelegate {
+                        width: ListView.view.width
+                        height: 38
+                        text: modelData.name
+                        onClicked: root.chooseTransactionPayee(modelData)
+                    }
+                }
+            }
             ComboBox { id: transactionCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz kategorię" : currentText; onActivated: root.loadSubcategories(currentValue) }
             ComboBox { id: transactionSubcategory; Layout.fillWidth: true; model: root.subcategoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz podkategorię" : currentText }
             ComboBox { id: transactionMember; Layout.fillWidth: true; model: root.memberRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz centrum kosztów" : currentText }
@@ -713,7 +767,13 @@ ApplicationWindow {
             Label { id: transactionError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             RowLayout { Layout.fillWidth: true; Item { Layout.fillWidth: true }
                 Button { text: "Anuluj"; onClicked: transactionDialog.close() }
-                Button { text: "Zapisz transakcję"; highlighted: true; onClicked: { var amount=Number(transactionAmount.text.replace(",",".")); transactionError.text=financeStore.addTransaction(transactionDate.text,transactionPayee.currentValue,amount,transactionSubcategory.currentValue,transactionMember.currentValue,transactionAccount.currentValue,transactionNote.text,incomeSwitch.checked); if (!transactionError.text) { root.reload(); transactionDialog.close() } } } }
+                Button { text: "Zapisz transakcję"; highlighted: true; onClicked: { var amount=Number(transactionAmount.text.replace(",",".")); transactionError.text=root.transactionPayeeId ? financeStore.addTransaction(transactionDate.text,root.transactionPayeeId,amount,transactionSubcategory.currentValue,transactionMember.currentValue,transactionAccount.currentValue,transactionNote.text,incomeSwitch.checked) : "Wybierz kontrahenta z podpowiedzi."; if (!transactionError.text) { root.reload(); transactionDialog.close() } } } }
+        }
+        onOpened: {
+            root.transactionPayeeId = 0
+            transactionPayeeSearch.clear()
+            root.searchTransactionPayees("")
+            transactionError.text = ""
         }
     }
 }
