@@ -66,6 +66,44 @@ Window {
         }
     }
 
+    Dialog {
+        id: transactionDialog
+        title: "Nowa transakcja"
+        modal: true
+        anchors.centerIn: parent
+        width: 430
+        standardButtons: Dialog.NoButton
+        background: Rectangle { radius: 16; color: "white"; border.color: "#e8ecf3" }
+        contentItem: ColumnLayout {
+            spacing: 13
+            Label { text: "Uzupełnij szczegóły operacji"; color: muted; font.pixelSize: 12 }
+            Label { text: "Opis"; color: ink; font.pixelSize: 11; font.bold: true }
+            TextField { id: transactionName; Layout.fillWidth: true; placeholderText: "np. Zakupy spożywcze" }
+            Label { text: "Kwota (zł)"; color: ink; font.pixelSize: 11; font.bold: true }
+            TextField { id: transactionAmount; Layout.fillWidth: true; placeholderText: "0,00"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
+            Label { text: "Rodzaj"; color: ink; font.pixelSize: 11; font.bold: true }
+            ComboBox { id: transactionType; Layout.fillWidth: true; model: ["Wydatek", "Przychód"] }
+            RowLayout { Layout.fillWidth: true; Layout.topMargin: 8
+                Item { Layout.fillWidth: true }
+                Button { text: "Anuluj"; onClicked: transactionDialog.close() }
+                Button {
+                    text: "Zapisz transakcję"
+                    onClicked: {
+                        var amount = Number(transactionAmount.text.replace(",", "."))
+                        if (transactionName.text.trim().length === 0 || !isFinite(amount) || amount <= 0) return
+                        var income = transactionType.currentIndex === 1
+                        var next = root.transactions.slice()
+                        next.unshift({name: transactionName.text.trim(), detail: income ? "Przychód · Konto główne" : "Wydatek · Konto główne", date: "Teraz", amount: (income ? "+ " : "− ") + amount.toFixed(2).replace(".", ",") + " zł", income: income, icon: income ? "↗" : "−", tint: income ? "#e8f7ef" : "#fff1e8", color: income ? "#209365" : "#dc8251"})
+                        root.transactions = next
+                        transactionName.clear()
+                        transactionAmount.clear()
+                        transactionDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.left: parent.left; anchors.leftMargin: 244; anchors.right: parent.right
         anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 34; spacing: 22
@@ -80,7 +118,7 @@ Window {
                 text: "+  Dodaj transakcję"; Layout.preferredHeight: 42
                 background: Rectangle { radius: 9; color: accent }
                 contentItem: Text { text: parent.text; color: "white"; font.pixelSize: 12; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 16; rightPadding: 16 }
-                onClicked: root.page = 1
+                onClicked: transactionDialog.open()
             }
         }
         RowLayout {
