@@ -451,15 +451,24 @@ ApplicationWindow {
                         width: dictionaryList.width
                         height: 48
                         radius: 5
-                        color: index % 2 ? "#f7faf7" : "white"
+                        property bool hovered: false
+                        color: hovered ? "#e4f2e7" : (index % 2 ? "#f7faf7" : "white")
                         RowLayout { anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 10
                             Rectangle { width: 28; height: 28; radius: 8; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
                             Column { Layout.fillWidth: true; spacing: 3
                                 Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: root.dictionaryKind === "payees" }
                                 Text { visible: root.dictionaryKind === "payees"; text: "Podpowiedź: " + (modelData.subcategory || "brak"); color: muted; font.pixelSize: 10 }
                             }
-                            Button { visible: root.dictionaryKind === "payees"; text: "Edytuj"; onClicked: root.openPayeeEditor(modelData.id) }
                             Text { text: "#" + modelData.id; color: muted; font.pixelSize: 10 }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: root.dictionaryKind === "payees"
+                            hoverEnabled: true
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onEntered: parent.hovered = true
+                            onExited: parent.hovered = false
+                            onClicked: root.openPayeeEditor(modelData.id)
                         }
                     }
                 }
