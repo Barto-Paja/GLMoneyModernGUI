@@ -15,8 +15,8 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
 
-    QQmlApplicationEngine engine;
     FinanceStore financeStore;
+    QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("financeStore", &financeStore);
     const QUrl url(u"qrc:Main/main.qml"_qs);
     QObject::connect(
