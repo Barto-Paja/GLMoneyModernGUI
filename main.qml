@@ -440,18 +440,29 @@ ApplicationWindow {
                 }
                 Label { id: dictionaryError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
-                Repeater { model: root.dictionaryRows
-                    delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 48; spacing: 10
-                        Rectangle { width: 28; height: 28; radius: 8; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
-                        Column { Layout.fillWidth: true; spacing: 3
-                            Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: root.dictionaryKind === "payees" }
-                            Text { visible: root.dictionaryKind === "payees"; text: "Podpowiedź: " + (modelData.subcategory || "brak"); color: muted; font.pixelSize: 10 }
+                ListView {
+                    id: dictionaryList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 2
+                    model: root.dictionaryRows
+                    delegate: Rectangle {
+                        width: dictionaryList.width
+                        height: 48
+                        radius: 5
+                        color: index % 2 ? "#f7faf7" : "white"
+                        RowLayout { anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; spacing: 10
+                            Rectangle { width: 28; height: 28; radius: 8; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
+                            Column { Layout.fillWidth: true; spacing: 3
+                                Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: root.dictionaryKind === "payees" }
+                                Text { visible: root.dictionaryKind === "payees"; text: "Podpowiedź: " + (modelData.subcategory || "brak"); color: muted; font.pixelSize: 10 }
+                            }
+                            Button { visible: root.dictionaryKind === "payees"; text: "Edytuj"; onClicked: root.openPayeeEditor(modelData.id) }
+                            Text { text: "#" + modelData.id; color: muted; font.pixelSize: 10 }
                         }
-                        Button { visible: root.dictionaryKind === "payees"; text: "Edytuj"; onClicked: root.openPayeeEditor(modelData.id) }
-                        Text { text: "#" + modelData.id; color: muted; font.pixelSize: 10 }
                     }
                 }
-                Item { Layout.fillHeight: true }
                 Label { visible: !financeStore.connected; text: "Wskaż bazę GLMoney, aby dodać i przeglądać słowniki."; color: "#854f18" }
             }
         }
