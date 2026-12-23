@@ -44,6 +44,7 @@ ApplicationWindow {
     property var memberRows: []
     property var categoryRows: []
     property var subcategoryRows: []
+    property var payeeEditSubcategories: []
     property int selectedCategoryId: 0
 
     function money(value) { return Number(value || 0).toFixed(2).replace(".", ",") + " zł" }
@@ -138,6 +139,23 @@ ApplicationWindow {
         subcategoryRows = financeStore.dictionary("subcategories", categoryId)
     }
     function refreshDictionary() { dictionaryRows = financeStore.dictionary(dictionaryKind) }
+    function openPayeeEditor(payeeId) {
+        var details = financeStore.payeeDetails(payeeId)
+        payeeEditId = payeeId
+        payeeEditName.text = details.name || ""
+        payeeEditDescription.text = details.description || ""
+        var categoryIndex = -1
+        for (var i = 0; i < categoryRows.length; ++i)
+            if (Number(categoryRows[i].id) === Number(details.categoryId)) { categoryIndex = i; break }
+        payeeEditCategory.currentIndex = categoryIndex
+        payeeEditSubcategories = financeStore.dictionary("subcategories", details.categoryId || 0)
+        var subcategoryIndex = -1
+        for (var j = 0; j < payeeEditSubcategories.length; ++j)
+            if (Number(payeeEditSubcategories[j].id) === Number(details.subcategoryId)) { subcategoryIndex = j; break }
+        payeeEditSubcategory.currentIndex = subcategoryIndex
+        payeeEditError.text = ""
+        payeeEditDialog.open()
+    }
 
     Component.onCompleted: reload()
     Connections {
@@ -423,9 +441,13 @@ ApplicationWindow {
                 Label { id: dictionaryError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 Repeater { model: root.dictionaryRows
-                    delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 42
+                    delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 48; spacing: 10
                         Rectangle { width: 28; height: 28; radius: 8; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
-                        Text { text: modelData.name; color: ink; font.pixelSize: 12; Layout.fillWidth: true }
+                        Column { Layout.fillWidth: true; spacing: 3
+                            Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: root.dictionaryKind === "payees" }
+                            Text { visible: root.dictionaryKind === "payees"; text: "Podpowiedź: " + (modelData.subcategory || "brak"); color: muted; font.pixelSize: 10 }
+                        }
+                        Button { visible: root.dictionaryKind === "payees"; text: "Edytuj"; onClicked: root.openPayeeEditor(modelData.id) }
                         Text { text: "#" + modelData.id; color: muted; font.pixelSize: 10 }
                     }
                 }
@@ -436,6 +458,34 @@ ApplicationWindow {
     }
 
     property var budgetRows: []
+    property int payeeEditId: 0
+
+    Dialog {
+        id: payeeEditDialog
+        title: "Edytuj kontrahenta"
+        modal: true
+        anchors.centerIn: parent
+        width: 520
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout { spacing: 12
+            Label { text: "Domyślna podkategoria będzie podpowiadana przy wyborze tego kontrahenta."; color: muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Label { text: "Nazwa kontrahenta"; color: ink; font.pixelSize: 11; font.bold: true }
+            TextField { id: payeeEditName; readOnly: true; Layout.fillWidth: true }
+            Label { text: "Opis"; color: ink; font.pixelSize: 11; font.bold: true }
+            TextArea { id: payeeEditDescription; readOnly: true; Layout.fillWidth: true; Layout.preferredHeight: 64; wrapMode: TextArea.Wrap }
+            Label { text: "Kategoria sugerowanego kosztu"; color: ink; font.pixelSize: 11; font.bold: true }
+            ComboBox { id: payeeEditCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex < 0 ? "Wybierz kategorię" : currentText
+                onActivated: { root.payeeEditSubcategories = financeStore.dictionary("subcategories", currentValue); payeeEditSubcategory.currentIndex = -1 }
+            }
+            ComboBox { id: payeeEditSubcategory; Layout.fillWidth: true; model: root.payeeEditSubcategories; textRole: "name"; valueRole: "id"; displayText: currentIndex < 0 ? "Wybierz podkategorię" : currentText }
+            Label { id: payeeEditError; text: ""; visible: text.length > 0; color: "#b54545"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            RowLayout { Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "Anuluj"; onClicked: payeeEditDialog.close() }
+                Button { text: "Zapisz"; highlighted: true; onClicked: { payeeEditError.text = financeStore.updatePayeeSuggestion(root.payeeEditId, payeeEditSubcategory.currentValue); if (!payeeEditError.text) { root.reload(); payeeEditDialog.close() } } }
+            }
+        }
+    }
 
     FileDialog {
         id: databaseFileDialog
