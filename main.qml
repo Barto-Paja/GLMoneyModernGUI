@@ -21,6 +21,8 @@ Window {
     property var rows: []
     property var categories: []
     property var expenses: []
+    property var expenseTree: []
+    property var expandedExpenseCategories: ({})
     property var payeeReportRows: []
     property int reportMode: 0
     property string dictionaryKind: "accounts"
@@ -34,7 +36,70 @@ Window {
 
     function money(value) { return Number(value || 0).toFixed(2).replace(".", ",") + " zł" }
     function today() { return new Date().toISOString().slice(0, 10) }
+    function isoDate(date) {
+        var local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        return local.toISOString().slice(0, 10)
+    }
     function monthStart() { return today().slice(0, 7) + "-01" }
+    function buildExpenseTree() {
+        var grouped = {}
+        for (var i = 0; i < expenses.length; ++i) {
+            var item = expenses[i]
+            var key = item.category
+            if (!grouped[key]) grouped[key] = {name:key, amount:0, children:[]}
+            grouped[key].amount += Number(item.amount)
+            grouped[key].children.push(item)
+        }
+        var categories = Object.keys(grouped).map(function(key) { return grouped[key] })
+        categories.sort(function(a,b) { return b.amount-a.amount })
+        var flat = []
+        for (var c = 0; c < categories.length; ++c) {
+            var category = categories[c]
+            var isOpen = !!expandedExpenseCategories[category.name]
+            flat.push({type:"category", name:category.name, amount:category.amount, expanded:isOpen, count:category.children.length})
+            if (isOpen) {
+                category.children.sort(function(a,b) { return Number(b.amount)-Number(a.amount) })
+                for (var j = 0; j < category.children.length; ++j)
+                    flat.push({type:"subcategory", name:category.children[j].subcategory, amount:category.children[j].amount, parent:category.name})
+            }
+        }
+        expenseTree = flat
+    }
+    function loadExpenseReport() {
+        expenses = financeStore.expenseBreakdown(reportStart.text, reportEnd.text)
+        buildExpenseTree()
+    }
+    function setReportRange(start, end) {
+        reportStart.text = isoDate(start)
+        reportEnd.text = isoDate(end)
+        loadExpenseReport()
+    }
+    function chooseReportPeriod(period) {
+        var now = new Date()
+        var start, end
+        if (period === "lastMonth") {
+            start = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+            end = new Date(now.getFullYear(), now.getMonth(), 0)
+        } else if (period === "lastQuarter") {
+            var currentQuarterStart = Math.floor(now.getMonth() / 3) * 3
+            end = new Date(now.getFullYear(), currentQuarterStart, 0)
+            start = new Date(end.getFullYear(), end.getMonth() - 2, 1)
+        } else if (period === "thisMonth") {
+            start = new Date(now.getFullYear(), now.getMonth(), 1)
+            end = now
+        } else {
+            start = new Date(now.getFullYear(), 0, 1)
+            end = now
+        }
+        expandedExpenseCategories = ({})
+        setReportRange(start, end)
+    }
+    function toggleExpenseCategory(name) {
+        var next = Object.assign({}, expandedExpenseCategories)
+        next[name] = !next[name]
+        expandedExpenseCategories = next
+        buildExpenseTree()
+    }
     function reload() {
         accountRows = financeStore.dictionary("accounts")
         payeeRows = financeStore.dictionary("payees")
@@ -43,6 +108,7 @@ Window {
         summary = financeStore.monthlySummary(new Date().getFullYear(), new Date().getMonth() + 1)
         rows = financeStore.transactions(monthStart(), today(), 0)
         expenses = financeStore.expenseBreakdown(monthStart(), today())
+        buildExpenseTree()
         dictionaryRows = financeStore.dictionary(dictionaryKind)
     }
     function loadSubcategories(categoryId) {
@@ -266,20 +332,45 @@ Window {
                     ComboBox { id: reportPayee; visible: root.reportMode===1; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz kontrahenta" : currentText }
                     TextField { id: reportStart; text: root.monthStart(); placeholderText: "Od (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
                     TextField { id: reportEnd; text: root.today(); placeholderText: "Do (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
-                    Button { text: "Generuj raport"; onClicked: { if (root.reportMode===0) root.expenses=financeStore.expenseBreakdown(reportStart.text, reportEnd.text); else root.payeeReportRows=financeStore.payeeMonthlyReport(reportPayee.currentValue, reportStart.text, reportEnd.text) } }
+                    Button { text: "Generuj raport"; onClicked: { if (root.reportMode===0) root.loadExpenseReport(); else root.payeeReportRows=financeStore.payeeMonthlyReport(reportPayee.currentValue, reportStart.text, reportEnd.text) } }
                     Item { Layout.fillWidth: true }
                     Label { visible: root.reportMode===0; text: "Razem: " + root.money(root.expenses.reduce((sum,item)=>sum+Number(item.amount),0)); color: ink; font.bold: true }
                 }
+                RowLayout { visible: root.reportMode===0; Layout.fillWidth: true; spacing: 8
+                    Button { text: "Ostatni miesiąc"; onClicked: root.chooseReportPeriod("lastMonth") }
+                    Button { text: "Ostatni kwartał"; onClicked: root.chooseReportPeriod("lastQuarter") }
+                    Button { text: "Bieżący miesiąc"; onClicked: root.chooseReportPeriod("thisMonth") }
+                    Button { text: "Bieżący rok"; onClicked: root.chooseReportPeriod("thisYear") }
+                }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
-                Repeater { model: root.reportMode===0 ? root.expenses : root.payeeReportRows
+                RowLayout { visible: root.reportMode===0; Layout.fillWidth: true; Layout.preferredHeight: 30; spacing: 10
+                    Text { text: "Kategoria / podkategoria"; color: muted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
+                    Text { text: "Wydatki"; color: muted; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 140 }
+                }
+                Repeater { visible: root.reportMode===0; model: root.expenseTree
+                    delegate: Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: modelData.type==="category" ? 46 : 38
+                        radius: 7
+                        color: modelData.type==="category" ? "#f2f5fc" : "transparent"
+                        RowLayout { anchors.fill: parent; anchors.leftMargin: modelData.type==="subcategory" ? 35 : 12; anchors.rightMargin: 12; spacing: 10
+                            Text { visible: modelData.type==="category"; text: modelData.expanded ? "⌄" : "›"; color: accent; font.pixelSize: 17; Layout.preferredWidth: 12 }
+                            Rectangle { visible: modelData.type==="subcategory"; width: 7; height: 7; radius: 4; color: "#a7b3c8" }
+                            Text { text: root.reportMode===0 ? modelData.name : modelData.month; color: modelData.type==="category" ? ink : "#59667a"; font.pixelSize: modelData.type==="category" ? 12 : 11; font.bold: modelData.type==="category"; Layout.fillWidth: true }
+                            Text { visible: modelData.type==="category"; text: modelData.count + " podkategorii"; color: muted; font.pixelSize: 10 }
+                            Text { text: root.money(root.reportMode===0 ? modelData.amount : modelData.balance); color: ink; font.pixelSize: 12; font.bold: modelData.type==="category" || root.reportMode===1; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
+                        }
+                        MouseArea { anchors.fill: parent; enabled: root.reportMode===0 && modelData.type==="category"; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: root.toggleExpenseCategory(modelData.name) }
+                    }
+                }
+                Repeater { visible: root.reportMode===1; model: root.payeeReportRows
                     delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 42
-                        Text { text: root.reportMode===0 ? modelData.category : modelData.month; color: ink; font.pixelSize: 12; font.bold: true; Layout.fillWidth: true }
-                        Text { text: root.reportMode===0 ? modelData.subcategory : ("Przychody " + root.money(modelData.income) + " · Wydatki " + root.money(modelData.expenses)); color: muted; font.pixelSize: 11; Layout.fillWidth: true }
-                        Text { text: root.money(root.reportMode===0 ? modelData.amount : modelData.balance); color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
+                        Text { text: modelData.month; color: ink; font.pixelSize: 12; font.bold: true; Layout.fillWidth: true }
+                        Text { text: "Przychody " + root.money(modelData.income) + " · Wydatki " + root.money(modelData.expenses); color: muted; font.pixelSize: 11; Layout.fillWidth: true }
+                        Text { text: root.money(modelData.balance); color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Label { visible: (root.reportMode===0 ? root.expenses.length : root.payeeReportRows.length) === 0; text: financeStore.connected ? "Brak danych raportu w wybranym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
+                Label { visible: (root.reportMode===0 ? root.expenseTree.length : root.payeeReportRows.length) === 0; text: financeStore.connected ? "Brak danych raportu w wybranym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
             }
         }
 
