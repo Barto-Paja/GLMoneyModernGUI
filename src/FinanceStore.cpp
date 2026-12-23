@@ -41,8 +41,7 @@ QVariantList FinanceStore::recentTransactions(int limit) const
         "FROM [Transaction] t "
         "LEFT JOIN Payee p ON p.payee_id = t.payee_id "
         "LEFT JOIN Account a ON a.account_id = t.acount_id "
-        "ORDER BY t.[when] DESC, t.transaction_id DESC LIMIT :limit"));
-    query.bindValue(QStringLiteral(":limit"), qBound(1, limit, 100));
+        "ORDER BY t.[when] DESC, t.transaction_id DESC LIMIT %1").arg(qBound(1, limit, 100)));
     if (!query.exec()) {
         qWarning() << "Unable to read GLMoney transactions:" << query.lastError().text();
         return result;
