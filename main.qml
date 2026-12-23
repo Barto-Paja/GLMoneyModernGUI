@@ -1,6 +1,7 @@
 import QtQuick 6.2
 import QtQuick.Controls 6.2
 import QtQuick.Layouts 6.2
+import QtQuick.Dialogs 6.2
 
 Window {
     id: root
@@ -112,6 +113,8 @@ Window {
                 text: "Połącz bazę"; Layout.preferredHeight: 42
                 onClicked: connectDialog.open()
             }
+            Button { visible: root.page===1 && financeStore.connected; text: "Import CSV"; Layout.preferredHeight: 42; onClicked: csvOpen.open() }
+            Button { visible: root.page===1 && financeStore.connected; text: "Eksport CSV"; Layout.preferredHeight: 42; onClicked: csvSave.open() }
             Button {
                 visible: root.page === 1 && financeStore.connected
                 text: "Transfer między kontami"; Layout.preferredHeight: 42
@@ -323,6 +326,47 @@ Window {
             RowLayout { Layout.fillWidth: true; Item { Layout.fillWidth: true }
                 Button { text: "Anuluj"; onClicked: connectDialog.close() }
                 Button { text: "Połącz"; onClicked: { if (financeStore.connectDatabase(databasePath.text)) { connectDialog.close(); root.reload() } else connectionError.text = financeStore.status } } }
+        }
+    }
+
+    FileDialog {
+        id: csvOpen
+        title: "Wybierz plik transakcji CSV"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Pliki CSV (*.csv)", "Wszystkie pliki (*)"]
+        onAccepted: { importPath.text=selectedFile.toLocalFile(); importDialog.open() }
+    }
+    FileDialog {
+        id: csvSave
+        title: "Zapisz eksport GLMoney CSV"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "csv"
+        nameFilters: ["Pliki CSV (*.csv)"]
+        onAccepted: { var result=financeStore.exportCsv(selectedFile.toLocalFile(),startDate.text,endDate.text,filterAccount.currentValue||0); csvMessage.text=result || "Eksport zapisany."; csvMessageDialog.open() }
+    }
+    Dialog { id: csvMessageDialog; title: "Eksport CSV"; modal: true; anchors.centerIn: parent; standardButtons: Dialog.Ok; contentItem: Label { id: csvMessage; text: ""; wrapMode: Text.WordWrap } }
+    Dialog {
+        id: importDialog
+        title: "Import transakcji CSV"
+        modal: true
+        anchors.centerIn: parent
+        width: 500
+        standardButtons: Dialog.NoButton
+        property var importSubs: []
+        contentItem: ColumnLayout { spacing: 10
+            Label { text: "Format bankowy GLMoney (data w kolumnie 1, kwota w kolumnie 5) lub eksport GLMoney. Import jest zapisywany jako jedna transakcja na każdy wiersz."; color: muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            TextField { id: importPath; Layout.fillWidth: true; readOnly: true }
+            ComboBox { id: importAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Konto domyślne" : currentText }
+            ComboBox { id: importPayee; Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kontrahent domyślny" : currentText }
+            ComboBox { id: importCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kategoria domyślna" : currentText; onActivated: importDialog.importSubs=financeStore.dictionary("subcategories",currentValue) }
+            ComboBox { id: importSubcategory; Layout.fillWidth: true; model: importDialog.importSubs; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Podkategoria domyślna" : currentText }
+            ComboBox { id: importMember; Layout.fillWidth: true; model: root.memberRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Centrum kosztów domyślne" : currentText }
+            Label { id: importError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap }
+            RowLayout { Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "Anuluj"; onClicked: importDialog.close() }
+                Button { text: "Importuj"; highlighted: true; onClicked: { importError.text=financeStore.importCsv(importPath.text,importAccount.currentValue,importPayee.currentValue,importSubcategory.currentValue,importMember.currentValue); if (importError.text.startsWith("Zaimportowano")) { importDialog.close(); root.reload(); csvMessage.text=importError.text; csvMessageDialog.open() } } }
+            }
         }
     }
 

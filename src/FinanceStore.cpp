@@ -1,6 +1,9 @@
 #include "FinanceStore.h"
 
 #include <QDate>
+#include <QFile>
+#include <QTextStream>
+#include <QStringConverter>
 #include <QFileInfo>
 #include <QLocale>
 #include <QSqlError>
@@ -279,6 +282,97 @@ QString FinanceStore::addTransaction(const QString &date, int payeeId, double am
     query.bindValue(QStringLiteral(":direction"), income ? 1 : -1);
     if (!query.exec()) return query.lastError().text();
     emit transactionsChanged();
+    return QString();
+}
+
+QString FinanceStore::importCsv(const QString &path, int accountId, int payeeId, int subcategoryId, int memberId)
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    if (accountId <= 0 || payeeId <= 0 || subcategoryId <= 0 || memberId <= 0) return QStringLiteral("Wybierz konto, kontrahenta, podkategorię i centrum kosztów.");
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return file.errorString();
+    QTextStream stream(&file);
+    stream.setEncoding(QStringConverter::Utf8);
+    if (!m_database.transaction()) return m_database.lastError().text();
+    int imported = 0;
+    int lineNumber = 0;
+    while (!stream.atEnd()) {
+        const QString line = stream.readLine().trimmed();
+        ++lineNumber;
+        if (line.isEmpty()) continue;
+        const QStringList columns = line.split(';');
+        if (columns.size() < 5) { m_database.rollback(); return QStringLiteral("Wiersz %1 ma mniej niż 5 kolumn.").arg(lineNumber); }
+        int dateColumn = 0;
+        QDate date = QDate::fromString(columns.at(0).trimmed(), Qt::ISODate);
+        if (!date.isValid() && columns.size() >= 7) {
+            dateColumn = 3;
+            date = QDate::fromString(columns.at(dateColumn).trimmed().remove(QLatin1Char('"')), Qt::ISODate);
+        }
+        QString amountText = columns.at(4).trimmed();
+        amountText.remove(QLatin1Char('"'));
+        amountText.remove(QStringLiteral("PLN"), Qt::CaseInsensitive);
+        amountText.remove(QLatin1Char(' '));
+        amountText.replace(',', '.');
+        bool ok = false;
+        const double signedAmount = amountText.toDouble(&ok);
+        if (!date.isValid() || !ok || qFuzzyIsNull(signedAmount)) { m_database.rollback(); return QStringLiteral("Nieprawidłowa data lub kwota w wierszu %1.").arg(lineNumber); }
+        int rowAccount = accountId, rowPayee = payeeId, rowSubcategory = subcategoryId, rowMember = memberId;
+        QString note = columns.at(1).trimmed();
+        if (dateColumn == 3 && columns.size() >= 7) {
+            auto findId = [&](const QString &sql, const QString &name, int fallback) {
+                QSqlQuery lookup(m_database); lookup.prepare(sql); lookup.bindValue(QStringLiteral(":name"), name.trimmed().remove(QLatin1Char('"')));
+                return lookup.exec() && lookup.next() ? lookup.value(0).toInt() : fallback;
+            };
+            rowAccount = findId(QStringLiteral("SELECT account_id FROM Account WHERE name=:name"), columns.at(0), rowAccount);
+            rowPayee = findId(QStringLiteral("SELECT payee_id FROM Payee WHERE name=:name"), columns.at(1), rowPayee);
+            rowMember = findId(QStringLiteral("SELECT member_id FROM Member WHERE name=:name"), columns.at(2), rowMember);
+            rowSubcategory = findId(QStringLiteral("SELECT subcategory_id FROM Subcategory WHERE name=:name"), columns.at(6), rowSubcategory);
+            note = columns.size() > 7 ? columns.at(7).trimmed() : QString();
+        }
+        QSqlQuery insert(m_database);
+        insert.prepare(QStringLiteral("INSERT INTO [Transaction] ([when],payee_id,amount,category_id,member_id,note,acount_id,multiplicand) VALUES (:date,:payee,:amount,:category,:member,:note,:account,:direction)"));
+        insert.bindValue(QStringLiteral(":date"), date.toString(Qt::ISODate));
+        insert.bindValue(QStringLiteral(":payee"), rowPayee);
+        insert.bindValue(QStringLiteral(":amount"), qAbs(signedAmount));
+        insert.bindValue(QStringLiteral(":category"), rowSubcategory);
+        insert.bindValue(QStringLiteral(":member"), rowMember);
+        insert.bindValue(QStringLiteral(":note"), note);
+        insert.bindValue(QStringLiteral(":account"), rowAccount);
+        insert.bindValue(QStringLiteral(":direction"), signedAmount > 0 ? 1 : -1);
+        if (!insert.exec()) { const QString error = insert.lastError().text(); m_database.rollback(); return QStringLiteral("Wiersz %1: %2").arg(lineNumber).arg(error); }
+        ++imported;
+    }
+    if (!imported) { m_database.rollback(); return QStringLiteral("Plik nie zawiera transakcji."); }
+    if (!m_database.commit()) { const QString error = m_database.lastError().text(); m_database.rollback(); return error; }
+    emit transactionsChanged();
+    return QStringLiteral("Zaimportowano %1 transakcji.").arg(imported);
+}
+
+QString FinanceStore::exportCsv(const QString &path, const QString &startDate, const QString &endDate, int accountId) const
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) return file.errorString();
+    QTextStream stream(&file);
+    stream.setEncoding(QStringConverter::Utf8);
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT a.name,p.name,m.name,t.[when],t.amount*t.multiplicand,c.name,s.name,t.note "
+                                 "FROM [Transaction] t LEFT JOIN Account a ON a.account_id=t.acount_id "
+                                 "LEFT JOIN Payee p ON p.payee_id=t.payee_id LEFT JOIN Member m ON m.member_id=t.member_id "
+                                 "LEFT JOIN Subcategory s ON s.subcategory_id=t.category_id LEFT JOIN Category c ON c.category_id=s.category_id "
+                                 "WHERE date(t.[when]) BETWEEN date(:start) AND date(:end) AND (:account=0 OR t.acount_id=:account) ORDER BY t.[when],t.transaction_id"));
+    query.bindValue(QStringLiteral(":start"), startDate);
+    query.bindValue(QStringLiteral(":end"), endDate);
+    query.bindValue(QStringLiteral(":account"), accountId);
+    if (!query.exec()) return query.lastError().text();
+    auto csv = [](QString value) { value.replace(QStringLiteral("\""), QStringLiteral("\"\"")); return QStringLiteral("\"") + value + QStringLiteral("\""); };
+    while (query.next()) {
+        QStringList columns;
+        for (int i = 0; i < 7; ++i) columns << csv(query.value(i).toString());
+        columns << csv(query.value(7).toString());
+        stream << columns.join(QLatin1Char(';')) << Qt::endl;
+    }
+    file.close();
     return QString();
 }
 

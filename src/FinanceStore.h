@@ -27,6 +27,8 @@ public:
     Q_INVOKABLE QString addTransaction(const QString &date, int payeeId, double amount,
                                        int subcategoryId, int memberId, int accountId,
                                        const QString &note, bool income);
+    Q_INVOKABLE QString importCsv(const QString &path, int accountId, int payeeId, int subcategoryId, int memberId);
+    Q_INVOKABLE QString exportCsv(const QString &path, const QString &startDate, const QString &endDate, int accountId = 0) const;
     Q_INVOKABLE QString transfer(int sourceAccount, int sourcePayee, int sourceSubcategory,
                                  int targetAccount, int targetPayee, int targetSubcategory,
                                  int memberId, const QString &date, double amount);
