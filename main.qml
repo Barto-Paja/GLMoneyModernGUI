@@ -299,6 +299,15 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
                     Button { text: "Pokaż wszystkie →"; flat: true; onClicked: root.page = 1 }
                 }
+                ScrollView {
+                    id: reportResultsScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentWidth: availableWidth
+                    contentHeight: reportResultsColumn.implicitHeight
+                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                    ColumnLayout { id: reportResultsColumn; width: reportResultsScroll.availableWidth; spacing: 8
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 Repeater {
                     model: root.rows.slice(0, 8)
@@ -467,8 +476,9 @@ ApplicationWindow {
                         MouseArea { anchors.fill: parent; enabled: root.reportMode===0 && modelData.type==="category"; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: root.toggleExpenseCategory(modelData.name) }
                     }
                 }
-                Item { Layout.fillHeight: true }
                 Label { visible: root.reportMode===0 && root.expenseTree.length===0 || root.reportMode===1 && root.payeeReportRows.length===0 && root.payeeReportDetails.length===0; text: financeStore.connected ? "Brak danych raportu w wybranym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
+                    }
+                }
             }
         }
 
