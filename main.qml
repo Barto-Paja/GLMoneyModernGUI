@@ -69,7 +69,8 @@ Window {
             }
             RowLayout { Layout.fillWidth: true; spacing: 10
                 Rectangle { width: 34; height: 34; radius: 17; color: "#e8ecf5"; Text { anchors.centerIn: parent; text: "B"; color: accent; font.bold: true } }
-                Column { spacing: 2; Text { text: "Mój profil"; color: ink; font.pixelSize: 12; font.bold: true }; Text { text: "Użytkownik"; color: muted; font.pixelSize: 10 } }
+                Column { spacing: 2; Text { text: "Mój profil"; color: ink; font.pixelSize: 12; font.bold: true }
+                    Text { text: "Użytkownik"; color: muted; font.pixelSize: 10 } }
             }
         }
     }
@@ -167,7 +168,8 @@ Window {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 2; radius: 13; color: "white"; border.color: "#edf0f5"
                 ColumnLayout { anchors.fill: parent; anchors.margins: 20; spacing: 14
                     RowLayout { Layout.fillWidth: true
-                        Column { spacing: 3; Text { text: "Ostatnie transakcje"; color: ink; font.pixelSize: 15; font.bold: true }; Text { text: "Najnowsze operacje na Twoich kontach"; color: muted; font.pixelSize: 10 } }
+                        Column { spacing: 3; Text { text: "Ostatnie transakcje"; color: ink; font.pixelSize: 15; font.bold: true }
+                    Text { text: "Najnowsze operacje na Twoich kontach"; color: muted; font.pixelSize: 10 } }
                         Item { Layout.fillWidth: true }
                         Button { text: "Wszystkie →"; flat: true; onClicked: root.page = 1 }
                     }
@@ -195,12 +197,14 @@ Window {
                     Text { text: "GRUDZIEŃ 2026"; color: muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1 }
                     RowLayout { Layout.fillWidth: true; Layout.topMargin: 7
                         Rectangle { width: 48; height: 48; radius: 24; color: "#eff2ff"; Text { anchors.centerIn: parent; text: "⌂"; color: accent; font.pixelSize: 21 } }
-                        Column { spacing: 3; Layout.fillWidth: true; Text { text: "Dom i rachunki"; color: ink; font.pixelSize: 11; font.bold: true }; Text { text: "Największa kategoria"; color: muted; font.pixelSize: 9 } }
+                        Column { spacing: 3; Layout.fillWidth: true; Text { text: "Dom i rachunki"; color: ink; font.pixelSize: 11; font.bold: true }
+                    Text { text: "Największa kategoria"; color: muted; font.pixelSize: 9 } }
                     }
                     Repeater {
                         model: [{name:"Dom i rachunki", amount:"1 620 zł", pct:0.72, color:"#4169e1"},{name:"Żywność", amount:"1 240 zł", pct:0.55, color:"#38a889"},{name:"Transport", amount:"780 zł", pct:0.34, color:"#efa85c"},{name:"Pozostałe", amount:"688 zł", pct:0.3, color:"#a48bd8"}]
                         delegate: ColumnLayout { Layout.fillWidth: true; spacing: 6
-                            RowLayout { Layout.fillWidth: true; Text { text: modelData.name; color: "#566277"; font.pixelSize: 10; Layout.fillWidth: true }; Text { text: modelData.amount; color: ink; font.pixelSize: 10; font.bold: true } }
+                            RowLayout { Layout.fillWidth: true; Text { text: modelData.name; color: "#566277"; font.pixelSize: 10; Layout.fillWidth: true }
+                    Text { text: modelData.amount; color: ink; font.pixelSize: 10; font.bold: true } }
                             Rectangle { Layout.fillWidth: true; height: 5; radius: 3; color: "#f0f2f6"
                                 Rectangle { width: parent.width * modelData.pct; height: parent.height; radius: 3; color: modelData.color }
                             }
