@@ -3,7 +3,7 @@ import QtQuick.Controls 6.2
 import QtQuick.Layouts 6.2
 import QtQuick.Dialogs 6.2
 
-Window {
+ApplicationWindow {
     id: root
     width: 1440
     height: 900
@@ -11,12 +11,24 @@ Window {
     minimumHeight: 700
     visible: true
     title: "GLMoney · Finanse osobiste"
-    color: "#f5f7fb"
+    color: "#f3f6f3"
+    palette {
+        window: "#f3f6f3"
+        windowText: "#1f2d22"
+        base: "white"
+        alternateBase: "#f7faf7"
+        text: "#1f2d22"
+        button: "#edf3ed"
+        buttonText: "#23412d"
+        highlight: "#217346"
+        highlightedText: "white"
+        placeholderText: "#829184"
+    }
 
     property int page: 0
-    property string ink: "#192438"
-    property string muted: "#78859a"
-    property string accent: "#4169e1"
+    property string ink: "#1f2d22"
+    property string muted: "#68796b"
+    property string accent: "#217346"
     property var summary: ({income: 0, expenses: 0, balance: 0})
     property var rows: []
     property var categories: []
@@ -126,24 +138,24 @@ Window {
     }
 
     Rectangle {
-        width: 244; height: parent.height; color: "white"
-        Rectangle { width: 1; height: parent.height; anchors.right: parent.right; color: "#e9edf3" }
+        width: 244; height: parent.height; color: "#185c37"
+        Rectangle { width: 1; height: parent.height; anchors.right: parent.right; color: "#dfe8df" }
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 22; spacing: 0
             RowLayout { Layout.fillWidth: true; Layout.bottomMargin: 38; spacing: 11
                 Rectangle { width: 38; height: 38; radius: 12; color: accent; Text { anchors.centerIn: parent; text: "G"; color: "white"; font.pixelSize: 22; font.bold: true } }
-                Column { spacing: 1; Text { text: "GLMoney"; color: ink; font.pixelSize: 18; font.bold: true }
+                Column { spacing: 1; Text { text: "GLMoney"; color: "white"; font.pixelSize: 18; font.bold: true }
                 Text { text: "TWOJE FINANSE"; color: muted; font.pixelSize: 9; font.letterSpacing: 1.4 } }
             }
-            Text { text: "MENU GŁÓWNE"; color: "#9aa5b5"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2; Layout.bottomMargin: 12 }
+            Text { text: "MENU GŁÓWNE"; color: "#c2d7c7"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2; Layout.bottomMargin: 12 }
             Repeater {
                 model: [{label:"Przegląd", symbol:"◫"},{label:"Transakcje", symbol:"⇄"},{label:"Planowanie", symbol:"◎"},{label:"Raporty", symbol:"▥"},{label:"Słowniki", symbol:"▦"}]
                 delegate: Rectangle {
                     Layout.fillWidth: true; Layout.preferredHeight: 44; Layout.bottomMargin: 5; radius: 10
-                    color: root.page === index ? "#edf2ff" : "transparent"
+                    color: root.page === index ? "#2c7a4b" : "transparent"
                     RowLayout { anchors.fill: parent; anchors.leftMargin: 12; spacing: 12
-                        Text { text: modelData.symbol; color: root.page === index ? accent : muted; font.pixelSize: 18; Layout.preferredWidth: 20 }
-                        Text { text: modelData.label; color: root.page === index ? accent : "#526075"; font.pixelSize: 13; font.weight: root.page === index ? Font.DemiBold : Font.Normal }
+                        Text { text: modelData.symbol; color: root.page === index ? "white" : "#c2d7c7"; font.pixelSize: 18; Layout.preferredWidth: 20 }
+                        Text { text: modelData.label; color: root.page === index ? "white" : "#e0ece2"; font.pixelSize: 13; font.weight: root.page === index ? Font.DemiBold : Font.Normal }
                     }
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.page = index }
                 }
@@ -155,16 +167,16 @@ Window {
                 onClicked: settingsWindow.show()
             }
             Rectangle {
-                Layout.fillWidth: true; Layout.preferredHeight: 100; radius: 12; color: "#f5f7fb"; Layout.bottomMargin: 15
+                Layout.fillWidth: true; Layout.preferredHeight: 100; radius: 12; color: "#246b43"; Layout.bottomMargin: 15
                 Column { anchors.fill: parent; anchors.margins: 13; spacing: 7
-                    Text { text: "Połączenie z bazą"; color: ink; font.pixelSize: 12; font.bold: true }
-                    Text { text: financeStore.status; color: financeStore.connected ? "#209365" : "#b36b28"; font.pixelSize: 10; wrapMode: Text.WordWrap; width: parent.width }
+                    Text { text: "Połączenie z bazą"; color: "white"; font.pixelSize: 12; font.bold: true }
+                    Text { text: financeStore.status; color: financeStore.connected ? "#d8f0df" : "#ffe0ae"; font.pixelSize: 10; wrapMode: Text.WordWrap; width: parent.width }
                 }
             }
             RowLayout { Layout.fillWidth: true; spacing: 10
-                Rectangle { width: 34; height: 34; radius: 17; color: "#e8ecf5"; Text { anchors.centerIn: parent; text: "B"; color: accent; font.bold: true } }
-                Column { spacing: 2; Text { text: "GLMoney"; color: ink; font.pixelSize: 12; font.bold: true }
-                Text { text: "Lokalna baza SQLite"; color: muted; font.pixelSize: 10 } }
+                Rectangle { width: 34; height: 34; radius: 17; color: "#2c7a4b"; Text { anchors.centerIn: parent; text: "B"; color: "white"; font.bold: true } }
+                Column { spacing: 2; Text { text: "GLMoney"; color: "white"; font.pixelSize: 12; font.bold: true }
+                Text { text: "Lokalna baza SQLite"; color: "#c2d7c7"; font.pixelSize: 10 } }
             }
         }
     }
@@ -205,12 +217,12 @@ Window {
             Layout.fillWidth: true; spacing: 15
             Repeater {
                 model: [
-                    {title:"SALDO MIESIĘCZNE", value:root.money(root.summary.balance), note:"Przychody minus wydatki", color:"#4169e1"},
-                    {title:"PRZYCHODY", value:root.money(root.summary.income), note:"W bieżącym miesiącu", color:"#23946a"},
+                    {title:"SALDO MIESIĘCZNE", value:root.money(root.summary.balance), note:"Przychody minus wydatki", color:"#217346"},
+                    {title:"PRZYCHODY", value:root.money(root.summary.income), note:"W bieżącym miesiącu", color:"#217346"},
                     {title:"WYDATKI", value:root.money(root.summary.expenses), note:"W bieżącym miesiącu", color:"#e27b58"}
                 ]
                 delegate: Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 125; radius: 13; color: "white"; border.color: "#edf0f5"
+                    Layout.fillWidth: true; Layout.preferredHeight: 125; radius: 13; color: "white"; border.color: "#dfe8df"
                     ColumnLayout { anchors.fill: parent; anchors.margins: 18; spacing: 8
                         Text { text: modelData.title; color: muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1 }
                         Text { text: modelData.value; color: ink; font.pixelSize: 23; font.bold: true }
@@ -222,7 +234,7 @@ Window {
 
         Rectangle {
             visible: root.page === 0
-            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#edf0f5"
+            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#dfe8df"
             ColumnLayout { anchors.fill: parent; anchors.margins: 20; spacing: 12
                 RowLayout { Layout.fillWidth: true
                     Column { spacing: 3; Text { text: "Ostatnie transakcje"; color: ink; font.pixelSize: 15; font.bold: true }
@@ -230,7 +242,7 @@ Window {
                     Item { Layout.fillWidth: true }
                     Button { text: "Pokaż wszystkie →"; flat: true; onClicked: root.page = 1 }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 Repeater {
                     model: root.rows.slice(0, 8)
                     delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 45; spacing: 12
@@ -239,7 +251,7 @@ Window {
                             Text { text: modelData.payee || "Bez kontrahenta"; color: ink; font.pixelSize: 12; font.bold: true }
                             Text { text: [modelData.account, modelData.category, modelData.subcategory].filter(Boolean).join(" · "); color: muted; font.pixelSize: 10 }
                         }
-                        Text { text: root.money(modelData.amount); color: modelData.income ? "#209365" : ink; font.pixelSize: 12; font.bold: true }
+                        Text { text: root.money(modelData.amount); color: modelData.income ? "#217346" : "#b34b4b"; font.pixelSize: 12; font.bold: true }
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -249,7 +261,7 @@ Window {
 
         Rectangle {
             visible: root.page === 1
-            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#edf0f5"
+            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#dfe8df"
             ColumnLayout { anchors.fill: parent; anchors.margins: 18; spacing: 12
                 RowLayout { Layout.fillWidth: true
                     TextField { id: startDate; text: root.monthStart(); placeholderText: "Od (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
@@ -259,24 +271,24 @@ Window {
                     Item { Layout.fillWidth: true }
                     Label { text: root.rows.length + " operacji"; color: muted }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 28
                     Repeater { model: [{label:"Data",width:90},{label:"Kontrahent",width:170},{label:"Kategoria",width:160},{label:"Centrum kosztów",width:150},{label:"Konto",width:130},{label:"Kwota",width:110},{label:"Notatka",width:200}]
                         delegate: Text { text: modelData.label; color: muted; font.pixelSize: 10; font.bold: true; Layout.preferredWidth: modelData.width }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 ScrollView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     Column { width: parent.width; spacing: 1
                         Repeater { model: root.rows
-                            delegate: Rectangle { width: parent.width; height: 43; color: index % 2 ? "#fbfcfe" : "white"
+                            delegate: Rectangle { width: parent.width; height: 43; color: index % 2 ? "#f7faf7" : "white"
                                 RowLayout { anchors.fill: parent; spacing: 8
                                     Text { text: modelData.date; color: ink; font.pixelSize: 10; Layout.preferredWidth: 90 }
                                     Text { text: modelData.payee || "—"; color: ink; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 170 }
                                     Text { text: [modelData.category,modelData.subcategory].filter(Boolean).join(" · ") || "—"; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 160 }
                                     Text { text: modelData.member || "—"; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 150 }
                                     Text { text: modelData.account || "—"; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 130 }
-                                    Text { text: root.money(modelData.amount); color: modelData.income ? "#209365" : ink; font.pixelSize: 10; font.bold: true; Layout.preferredWidth: 110 }
+                                    Text { text: root.money(modelData.amount); color: modelData.income ? "#217346" : "#b34b4b"; font.pixelSize: 10; font.bold: true; Layout.preferredWidth: 110 }
                                     Text { text: modelData.note || ""; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
                                 }
                             }
@@ -288,7 +300,7 @@ Window {
 
         Rectangle {
             visible: root.page === 2
-            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#edf0f5"
+            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#dfe8df"
             ColumnLayout { anchors.fill: parent; anchors.margins: 20; spacing: 14
                 RowLayout { Layout.fillWidth: true
                     TextField { id: budgetMonth; text: root.today().slice(0,7); placeholderText: "Miesiąc (RRRR-MM)"; Layout.preferredWidth: 180 }
@@ -311,7 +323,7 @@ Window {
                 }
                 Label { id: budgetError; text: ""; color: "#b54545"; wrapMode: Text.WordWrap }
                 Repeater { model: budgetRows
-                    delegate: Rectangle { Layout.fillWidth: true; height: 42; radius: 7; color: "#f7f8fb"
+                    delegate: Rectangle { Layout.fillWidth: true; height: 42; radius: 7; color: "#f0f5f0"
                         RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
                             Text { text: modelData.oneOff ? "Jednorazowy · " + modelData.name : modelData.name; color: ink; font.pixelSize: 11; Layout.fillWidth: true }
                             Text { text: root.money(modelData.amount); color: ink; font.pixelSize: 11; font.bold: true }
@@ -325,7 +337,7 @@ Window {
 
         Rectangle {
             visible: root.page === 3
-            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#edf0f5"
+            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#dfe8df"
             ColumnLayout { anchors.fill: parent; anchors.margins: 20; spacing: 14
                 RowLayout { Layout.fillWidth: true
                     ComboBox { id: reportType; model: ["Wydatki według kategorii", "Raport kontrahenta"]; onActivated: root.reportMode=currentIndex }
@@ -342,7 +354,7 @@ Window {
                     Button { text: "Bieżący miesiąc"; onClicked: root.chooseReportPeriod("thisMonth") }
                     Button { text: "Bieżący rok"; onClicked: root.chooseReportPeriod("thisYear") }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 RowLayout { visible: root.reportMode===0; Layout.fillWidth: true; Layout.preferredHeight: 30; spacing: 10
                     Text { text: "Kategoria / podkategoria"; color: muted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
                     Text { text: "Wydatki"; color: muted; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 140 }
@@ -351,11 +363,11 @@ Window {
                     delegate: Rectangle {
                         Layout.fillWidth: true; Layout.preferredHeight: modelData.type==="category" ? 46 : 38
                         radius: 7
-                        color: modelData.type==="category" ? "#f2f5fc" : "transparent"
+                        color: modelData.type==="category" ? "#e8f1e9" : "transparent"
                         RowLayout { anchors.fill: parent; anchors.leftMargin: modelData.type==="subcategory" ? 35 : 12; anchors.rightMargin: 12; spacing: 10
                             Text { visible: modelData.type==="category"; text: modelData.expanded ? "⌄" : "›"; color: accent; font.pixelSize: 17; Layout.preferredWidth: 12 }
-                            Rectangle { visible: modelData.type==="subcategory"; width: 7; height: 7; radius: 4; color: "#a7b3c8" }
-                            Text { text: root.reportMode===0 ? modelData.name : modelData.month; color: modelData.type==="category" ? ink : "#59667a"; font.pixelSize: modelData.type==="category" ? 12 : 11; font.bold: modelData.type==="category"; Layout.fillWidth: true }
+                            Rectangle { visible: modelData.type==="subcategory"; width: 7; height: 7; radius: 4; color: "#8ca38e" }
+                            Text { text: root.reportMode===0 ? modelData.name : modelData.month; color: modelData.type==="category" ? ink : "#586b5c"; font.pixelSize: modelData.type==="category" ? 12 : 11; font.bold: modelData.type==="category"; Layout.fillWidth: true }
                             Text { visible: modelData.type==="category"; text: modelData.count + " podkategorii"; color: muted; font.pixelSize: 10 }
                             Text { text: root.money(root.reportMode===0 ? modelData.amount : modelData.balance); color: ink; font.pixelSize: 12; font.bold: modelData.type==="category" || root.reportMode===1; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
                         }
@@ -376,7 +388,7 @@ Window {
 
         Rectangle {
             visible: root.page === 4
-            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#edf0f5"
+            Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#dfe8df"
             ColumnLayout { anchors.fill: parent; anchors.margins: 20; spacing: 14
                 RowLayout { Layout.fillWidth: true
                     Repeater { model: [{label:"Konta",kind:"accounts"},{label:"Kontrahenci",kind:"payees"},{label:"Centra kosztów",kind:"members"},{label:"Kategorie",kind:"categories"},{label:"Podkategorie",kind:"subcategories"}]
@@ -392,10 +404,10 @@ Window {
                     Button { text: "Dodaj"; onClicked: { var parent = root.dictionaryKind === "subcategories" ? dictionaryParent.currentValue : (root.dictionaryKind === "payees" ? dictionarySubcategory.currentValue : 0); var error = financeStore.addDictionaryEntry(root.dictionaryKind,dictionaryName.text,dictionaryDescription.text,parent); dictionaryError.text=error; if (!error) { dictionaryName.clear(); dictionaryDescription.clear(); root.refreshDictionary() } } }
                 }
                 Label { id: dictionaryError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
                 Repeater { model: root.dictionaryRows
                     delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 42
-                        Rectangle { width: 28; height: 28; radius: 8; color: "#edf2ff"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
+                        Rectangle { width: 28; height: 28; radius: 8; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "•"; color: accent } }
                         Text { text: modelData.name; color: ink; font.pixelSize: 12; Layout.fillWidth: true }
                         Text { text: "#" + modelData.id; color: muted; font.pixelSize: 10 }
                     }
@@ -416,14 +428,26 @@ Window {
         onAccepted: settingsPath.text = String(selectedFile)
     }
 
-    Window {
+    ApplicationWindow {
         id: settingsWindow
         width: 660
         height: 480
         minimumWidth: 600
         minimumHeight: 430
         title: "GLMoney · Ustawienia"
-        color: "#f5f7fb"
+        color: "#f3f6f3"
+        palette {
+            window: "#f3f6f3"
+            windowText: "#1f2d22"
+            base: "white"
+            alternateBase: "#f7faf7"
+            text: "#1f2d22"
+            button: "#edf3ed"
+            buttonText: "#23412d"
+            highlight: "#217346"
+            highlightedText: "white"
+            placeholderText: "#829184"
+        }
         modality: Qt.ApplicationModal
         flags: Qt.Dialog
         onVisibleChanged: if (visible && financeStore.databasePath.length > 0) settingsPath.text = financeStore.databasePath
@@ -433,7 +457,7 @@ Window {
             anchors.margins: 28
             spacing: 18
             RowLayout { Layout.fillWidth: true; spacing: 12
-                Rectangle { width: 42; height: 42; radius: 12; color: "#edf2ff"; Text { anchors.centerIn: parent; text: "⚙"; color: accent; font.pixelSize: 22 } }
+                Rectangle { width: 42; height: 42; radius: 12; color: "#e2f0d9"; Text { anchors.centerIn: parent; text: "⚙"; color: accent; font.pixelSize: 22 } }
                 Column { spacing: 3
                     Text { text: "Ustawienia połączenia"; color: ink; font.pixelSize: 21; font.bold: true }
                     Text { text: "Wybierz plik SQLite używany przez GLMoney."; color: muted; font.pixelSize: 12 }
@@ -441,13 +465,13 @@ Window {
                 Item { Layout.fillWidth: true }
                 Button { text: "×"; flat: true; onClicked: settingsWindow.hide() }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#e8ecf3" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
             Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: 112; radius: 12
-                color: financeStore.connected ? "#edf8f2" : "#fff6e9"
+                color: financeStore.connected ? "#e2f0d9" : "#fff6e9"
                 ColumnLayout { anchors.fill: parent; anchors.margins: 16; spacing: 6
                     Text { text: "AKTUALNY STAN"; color: muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.1 }
-                    Text { text: financeStore.connected ? "Połączono" : "Brak połączenia"; color: financeStore.connected ? "#21845e" : "#ac6b25"; font.pixelSize: 15; font.bold: true }
+                    Text { text: financeStore.connected ? "Połączono" : "Brak połączenia"; color: financeStore.connected ? "#217346" : "#ac6b25"; font.pixelSize: 15; font.bold: true }
                     Text { text: financeStore.status; color: ink; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
             }
