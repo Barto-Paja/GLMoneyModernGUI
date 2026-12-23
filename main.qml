@@ -658,7 +658,7 @@ ApplicationWindow {
                 importRows.append({date:row.date, description:row.description, amount:row.amount,
                     payeeId:defaultPayee ? Number(defaultPayee.id) : 0,
                     memberId:defaultMember ? Number(defaultMember.id) : 0,
-                    subcategoryId:suggested, include:true})
+                    subcategoryId:suggested, note:"", include:true})
             }
             importDialog.open()
         }
@@ -694,7 +694,7 @@ ApplicationWindow {
                 model: importRows
                 delegate: Rectangle {
                     width: ListView.view.width
-                    height: 112
+                    height: 146
                     radius: 6
                     color: index % 2 ? "#f2f6f2" : "white"
                     border.color: "#d8e2d9"
@@ -711,6 +711,7 @@ ApplicationWindow {
                             ComboBox { Layout.fillWidth: true; model: root.importSubcategoryRows; textRole: "name"; valueRole: "id"; currentIndex: root.dictionaryIndex(root.importSubcategoryRows, subcategoryId); onActivated: importRows.setProperty(index,"subcategoryId",currentValue) }
                             CheckBox { text: "Importuj"; checked: include; onToggled: importRows.setProperty(index,"include",checked) }
                         }
+                        TextField { Layout.fillWidth: true; text: note; placeholderText: "Notatka do transakcji (opcjonalnie)"; onTextEdited: importRows.setProperty(index,"note",text) }
                     }
                 }
             }

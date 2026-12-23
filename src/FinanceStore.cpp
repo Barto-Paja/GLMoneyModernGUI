@@ -402,6 +402,11 @@ QString FinanceStore::importCsvRows(int accountId, const QVariantList &rows)
             || row.value(QStringLiteral("subcategoryId")).toInt() <= 0
             || !row.value(QStringLiteral("amount")).isValid())
             return QStringLiteral("Uzupełnij kontrahenta, centrum kosztów i podkategorię w każdym zaznaczonym wierszu.");
+        QSqlQuery payeeCheck(m_database);
+        payeeCheck.prepare(QStringLiteral("SELECT is_visible FROM Payee WHERE payee_id=:id"));
+        payeeCheck.bindValue(QStringLiteral(":id"), row.value(QStringLiteral("payeeId")));
+        if (!payeeCheck.exec() || !payeeCheck.next() || !payeeCheck.value(0).toBool())
+            return QStringLiteral("Każda zaznaczona transakcja musi mieć widocznego kontrahenta.");
     }
     if (!selected) return QStringLiteral("Zaznacz co najmniej jedną transakcję do importu.");
     if (!m_database.transaction()) return m_database.lastError().text();
@@ -417,7 +422,7 @@ QString FinanceStore::importCsvRows(int accountId, const QVariantList &rows)
         insert.bindValue(QStringLiteral(":amount"), qAbs(signedAmount));
         insert.bindValue(QStringLiteral(":category"), row.value(QStringLiteral("subcategoryId")));
         insert.bindValue(QStringLiteral(":member"), row.value(QStringLiteral("memberId")));
-        insert.bindValue(QStringLiteral(":note"), QString());
+        insert.bindValue(QStringLiteral(":note"), row.value(QStringLiteral("note")).toString().trimmed());
         insert.bindValue(QStringLiteral(":account"), accountId);
         insert.bindValue(QStringLiteral(":direction"), signedAmount > 0 ? 1 : -1);
         if (!insert.exec()) { const QString error = insert.lastError().text(); m_database.rollback(); return QStringLiteral("Import przerwany: %1").arg(error); }
