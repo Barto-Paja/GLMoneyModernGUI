@@ -5,6 +5,7 @@
 #include <QQmlApplicationEngine>
 
 #include "app_environment.h"
+#include "FinanceStore.h"
 #include "import_qml_plugins.h"
 
 int main(int argc, char *argv[])
@@ -14,6 +15,8 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
 
     QQmlApplicationEngine engine;
+    FinanceStore financeStore;
+    engine.rootContext()->setContextProperty("financeStore", &financeStore);
     const QUrl url(u"qrc:Main/main.qml"_qs);
     QObject::connect(
                 &engine, &QQmlApplicationEngine::objectCreated, &app,

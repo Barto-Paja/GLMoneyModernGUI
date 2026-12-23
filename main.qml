@@ -23,6 +23,14 @@ Window {
         {name:"Kawa i śniadanie", detail:"Green Caffè · Jedzenie", date:"Wczoraj", amount:"− 34,50 zł", income:false, icon:"☕", tint:"#fff6df", color:"#b58a25"}
     ]
 
+    Component.onCompleted: {
+        if (financeStore.connected) transactions = financeStore.recentTransactions(8)
+    }
+    Connections {
+        target: financeStore
+        function onTransactionsChanged() { root.transactions = financeStore.recentTransactions(8) }
+    }
+
     Rectangle {
         width: 244; height: parent.height; color: "#fff"
         Rectangle { width: 1; height: parent.height; anchors.right: parent.right; color: "#e9edf3" }
@@ -81,6 +89,7 @@ Window {
             TextField { id: transactionName; Layout.fillWidth: true; placeholderText: "np. Zakupy spożywcze" }
             Label { text: "Kwota (zł)"; color: ink; font.pixelSize: 11; font.bold: true }
             TextField { id: transactionAmount; Layout.fillWidth: true; placeholderText: "0,00"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
+            Label { id: transactionError; text: ""; color: "#c74a4a"; font.pixelSize: 11; visible: text.length > 0; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             Label { text: "Rodzaj"; color: ink; font.pixelSize: 11; font.bold: true }
             ComboBox { id: transactionType; Layout.fillWidth: true; model: ["Wydatek", "Przychód"] }
             RowLayout { Layout.fillWidth: true; Layout.topMargin: 8
@@ -92,6 +101,13 @@ Window {
                         var amount = Number(transactionAmount.text.replace(",", "."))
                         if (transactionName.text.trim().length === 0 || !isFinite(amount) || amount <= 0) return
                         var income = transactionType.currentIndex === 1
+                        if (financeStore.connected) {
+                            var error = financeStore.addTransaction(transactionName.text.trim(), amount, income)
+                            if (error.length > 0) { transactionError.text = error; return }
+                            transactionError.text = ""
+                            transactionDialog.close()
+                            return
+                        }
                         var next = root.transactions.slice()
                         next.unshift({name: transactionName.text.trim(), detail: income ? "Przychód · Konto główne" : "Wydatek · Konto główne", date: "Teraz", amount: (income ? "+ " : "− ") + amount.toFixed(2).replace(".", ",") + " zł", income: income, icon: income ? "↗" : "−", tint: income ? "#e8f7ef" : "#fff1e8", color: income ? "#209365" : "#dc8251"})
                         root.transactions = next
@@ -191,7 +207,7 @@ Window {
                         }
                     }
                     Item { Layout.fillHeight: true }
-                    Text { text: "Dane demonstracyjne · integracja z GLMoney w przygotowaniu"; color: "#9aa5b5"; font.pixelSize: 9; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    Text { text: financeStore.status; color: "#9aa5b5"; font.pixelSize: 9; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
             }
         }
