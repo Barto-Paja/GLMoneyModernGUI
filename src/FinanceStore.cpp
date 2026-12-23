@@ -101,6 +101,7 @@ QVariantList FinanceStore::dictionary(const QString &kind, int parentId) const
                                                                            "FROM Payee p LEFT JOIN Subcategory s ON s.subcategory_id=p.subcategory_id ORDER BY p.is_visible DESC,p.name");
     else if (kind == QStringLiteral("categories")) sql = QStringLiteral("SELECT category_id AS id, name FROM Category ORDER BY name");
     else if (kind == QStringLiteral("subcategories")) sql = QStringLiteral("SELECT subcategory_id AS id, name, category_id AS parentId FROM Subcategory WHERE category_id = :parent ORDER BY name");
+    else if (kind == QStringLiteral("subcategoriesAll")) sql = QStringLiteral("SELECT s.subcategory_id AS id, s.name, s.category_id AS parentId, c.name AS category FROM Subcategory s JOIN Category c ON c.category_id=s.category_id ORDER BY c.name,s.name");
     else return result;
     QSqlQuery query(m_database);
     query.prepare(sql);
@@ -115,7 +116,8 @@ QVariantList FinanceStore::dictionary(const QString &kind, int parentId) const
             item.insert(QStringLiteral("subcategory"), query.value(QStringLiteral("subcategory_name")));
             item.insert(QStringLiteral("visible"), query.value(QStringLiteral("is_visible")).toBool());
         }
-        if (kind == QStringLiteral("subcategories")) item.insert(QStringLiteral("parentId"), query.value(QStringLiteral("parentId")));
+        if (kind == QStringLiteral("subcategories") || kind == QStringLiteral("subcategoriesAll")) item.insert(QStringLiteral("parentId"), query.value(QStringLiteral("parentId")));
+        if (kind == QStringLiteral("subcategoriesAll")) item.insert(QStringLiteral("category"), query.value(QStringLiteral("category")));
         result.append(item);
     }
     return result;
@@ -341,6 +343,89 @@ QString FinanceStore::addTransaction(const QString &date, int payeeId, double am
     if (!query.exec()) return query.lastError().text();
     emit transactionsChanged();
     return QString();
+}
+
+QVariantMap FinanceStore::previewCsv(const QString &path) const
+{
+    QVariantMap result;
+    if (!connected()) { result.insert(QStringLiteral("error"), QStringLiteral("Baza GLMoney nie jest dostępna.")); return result; }
+    const QUrl pathUrl = QUrl::fromUserInput(path);
+    const QString localPath = pathUrl.isLocalFile() ? pathUrl.toLocalFile() : path;
+    QFile file(localPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) { result.insert(QStringLiteral("error"), file.errorString()); return result; }
+    QTextStream stream(&file);
+    stream.setEncoding(QStringConverter::Utf8);
+    QVariantList rows;
+    int lineNumber = 0;
+    const QLocale polish(QLocale::Polish);
+    while (!stream.atEnd()) {
+        const QString line = stream.readLine().trimmed();
+        ++lineNumber;
+        if (line.isEmpty()) continue;
+        const QStringList columns = line.split(';');
+        // Keep the same import contract as GLMoney: exactly seven fields,
+        // date in field 1, description in field 2 and PLN amount in field 5.
+        if (columns.size() != 7) continue;
+        const QDate date = QDate::fromString(columns.at(0).trimmed().remove(QLatin1Char('"')), QStringLiteral("yyyy-MM-dd"));
+        if (!date.isValid()) continue;
+        QString amountText = columns.at(4).trimmed();
+        amountText.remove(QStringLiteral("PLN"), Qt::CaseInsensitive);
+        amountText.remove(QLatin1Char(' '));
+        amountText.remove(QLatin1Char('"'));
+        bool ok = false;
+        const double signedAmount = polish.toDouble(amountText.trimmed(), &ok);
+        if (!ok) { result.insert(QStringLiteral("error"), QStringLiteral("Nieprawidłowa kwota w wierszu %1.").arg(lineNumber)); return result; }
+        rows.append(QVariantMap {
+            {QStringLiteral("date"), date.toString(Qt::ISODate)},
+            {QStringLiteral("description"), columns.at(1).trimmed().remove(QLatin1Char('"'))},
+            {QStringLiteral("amount"), signedAmount},
+            {QStringLiteral("include"), true}
+        });
+    }
+    if (rows.isEmpty()) result.insert(QStringLiteral("error"), QStringLiteral("Plik nie zawiera transakcji w formacie GLMoney (7 pól rozdzielonych średnikami)."));
+    result.insert(QStringLiteral("rows"), rows);
+    return result;
+}
+
+QString FinanceStore::importCsvRows(int accountId, const QVariantList &rows)
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    if (accountId <= 0) return QStringLiteral("Wybierz konto dla importowanych transakcji.");
+    int selected = 0;
+    for (const QVariant &rowValue : rows) {
+        const QVariantMap row = rowValue.toMap();
+        if (!row.value(QStringLiteral("include")).toBool()) continue;
+        ++selected;
+        if (!QDate::fromString(row.value(QStringLiteral("date")).toString(), Qt::ISODate).isValid()
+            || row.value(QStringLiteral("payeeId")).toInt() <= 0
+            || row.value(QStringLiteral("memberId")).toInt() <= 0
+            || row.value(QStringLiteral("subcategoryId")).toInt() <= 0
+            || !row.value(QStringLiteral("amount")).isValid())
+            return QStringLiteral("Uzupełnij kontrahenta, centrum kosztów i podkategorię w każdym zaznaczonym wierszu.");
+    }
+    if (!selected) return QStringLiteral("Zaznacz co najmniej jedną transakcję do importu.");
+    if (!m_database.transaction()) return m_database.lastError().text();
+    int imported = 0;
+    for (const QVariant &rowValue : rows) {
+        const QVariantMap row = rowValue.toMap();
+        if (!row.value(QStringLiteral("include")).toBool()) continue;
+        const double signedAmount = row.value(QStringLiteral("amount")).toDouble();
+        QSqlQuery insert(m_database);
+        insert.prepare(QStringLiteral("INSERT INTO [Transaction] ([when],payee_id,amount,category_id,member_id,note,acount_id,multiplicand) VALUES (:date,:payee,:amount,:category,:member,:note,:account,:direction)"));
+        insert.bindValue(QStringLiteral(":date"), row.value(QStringLiteral("date")));
+        insert.bindValue(QStringLiteral(":payee"), row.value(QStringLiteral("payeeId")));
+        insert.bindValue(QStringLiteral(":amount"), qAbs(signedAmount));
+        insert.bindValue(QStringLiteral(":category"), row.value(QStringLiteral("subcategoryId")));
+        insert.bindValue(QStringLiteral(":member"), row.value(QStringLiteral("memberId")));
+        insert.bindValue(QStringLiteral(":note"), QString());
+        insert.bindValue(QStringLiteral(":account"), accountId);
+        insert.bindValue(QStringLiteral(":direction"), signedAmount > 0 ? 1 : -1);
+        if (!insert.exec()) { const QString error = insert.lastError().text(); m_database.rollback(); return QStringLiteral("Import przerwany: %1").arg(error); }
+        ++imported;
+    }
+    if (!m_database.commit()) { const QString error = m_database.lastError().text(); m_database.rollback(); return error; }
+    emit transactionsChanged();
+    return QStringLiteral("Zaimportowano %1 transakcji.").arg(imported);
 }
 
 QString FinanceStore::importCsv(const QString &path, int accountId, int payeeId, int subcategoryId, int memberId)

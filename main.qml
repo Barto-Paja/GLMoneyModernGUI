@@ -41,6 +41,7 @@ ApplicationWindow {
     property var dictionaryRows: []
     property var accountRows: []
     property var payeeRows: []
+    property var importSubcategoryRows: []
     property var transactionPayeeMatches: []
     property int transactionPayeeId: 0
     property var memberRows: []
@@ -156,6 +157,15 @@ ApplicationWindow {
         transactionPayeeSuggestions.close()
     }
     function refreshDictionary() { dictionaryRows = financeStore.dictionary(dictionaryKind === "payees" ? "payeesAll" : dictionaryKind) }
+    function dictionaryIndex(items, id) {
+        for (var i = 0; i < items.length; ++i) if (Number(items[i].id) === Number(id)) return i
+        return -1
+    }
+    function importRowsData() {
+        var result = []
+        for (var i = 0; i < importRows.count; ++i) result.push(importRows.get(i))
+        return result
+    }
     function openPayeeEditor(payeeId) {
         var details = financeStore.payeeDetails(payeeId)
         payeeEditId = payeeId
@@ -630,7 +640,28 @@ ApplicationWindow {
         title: "Wybierz plik transakcji CSV"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Pliki CSV (*.csv)", "Wszystkie pliki (*)"]
-        onAccepted: { importPath.text=String(selectedFile); importDialog.open() }
+        onAccepted: {
+            importPath.text=String(selectedFile)
+            var preview=financeStore.previewCsv(importPath.text)
+            importError.text=preview.error || ""
+            importRows.clear()
+            var allSubs=financeStore.dictionary("subcategoriesAll")
+            root.importSubcategoryRows=[]
+            for (var s=0; s<allSubs.length; ++s) root.importSubcategoryRows.push({id:allSubs[s].id, name:allSubs[s].category+" / "+allSubs[s].name})
+            var defaultPayee=root.payeeRows.length ? root.payeeRows[0] : null
+            var defaultMember=root.memberRows.length ? root.memberRows[0] : null
+            var defaultSubcategory=root.importSubcategoryRows.length ? root.importSubcategoryRows[0] : null
+            for (var i=0; i<(preview.rows||[]).length; ++i) {
+                var row=preview.rows[i]
+                var suggested=defaultPayee ? Number(defaultPayee.subcategoryId) : 0
+                if (!suggested && defaultSubcategory) suggested=Number(defaultSubcategory.id)
+                importRows.append({date:row.date, description:row.description, amount:row.amount,
+                    payeeId:defaultPayee ? Number(defaultPayee.id) : 0,
+                    memberId:defaultMember ? Number(defaultMember.id) : 0,
+                    subcategoryId:suggested, include:true})
+            }
+            importDialog.open()
+        }
     }
     FileDialog {
         id: csvSave
@@ -646,25 +677,53 @@ ApplicationWindow {
         title: "Import transakcji CSV"
         modal: true
         anchors.centerIn: parent
-        width: 500
+        width: Math.min(root.width - 48, 1080)
+        height: Math.min(root.height - 48, 720)
         standardButtons: Dialog.NoButton
-        property var importSubs: []
-        contentItem: ColumnLayout { spacing: 10
-            Label { text: "Format importu GLMoney: dokładnie 7 pól rozdzielonych średnikami; data w polu 1 (RRRR-MM-DD), opis w polu 2, kwota w polu 5 (zł lub PLN, przecinek dziesiętny). Wybrane konto, kontrahent, podkategoria i centrum kosztów zostaną przypisane do każdej importowanej transakcji."; color: muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+        contentItem: ColumnLayout { spacing: 9
+            Label { text: "Format GLMoney: 7 pól rozdzielonych średnikami. Każdy wiersz możesz osobno przypisać do kontrahenta, centrum kosztów i podkategorii albo wyłączyć z importu."; color: muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             TextField { id: importPath; Layout.fillWidth: true; readOnly: true }
-            ComboBox { id: importAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Konto domyślne" : currentText }
-            ComboBox { id: importPayee; Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kontrahent domyślny" : currentText }
-            ComboBox { id: importCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kategoria domyślna" : currentText; onActivated: importDialog.importSubs=financeStore.dictionary("subcategories",currentValue) }
-            ComboBox { id: importSubcategory; Layout.fillWidth: true; model: importDialog.importSubs; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Podkategoria domyślna" : currentText }
-            ComboBox { id: importMember; Layout.fillWidth: true; model: root.memberRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Centrum kosztów domyślne" : currentText }
-            Label { id: importError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap }
+            ComboBox { id: importAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz konto" : currentText }
+            Label { text: "Każdy wiersz zawiera datę, kwotę, opis, kontrahenta, centrum kosztów i podkategorię. Importuj zaznaczone:"; color: muted; font.bold: true; Layout.fillWidth: true }
+            ListView {
+                id: importList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 5
+                model: importRows
+                delegate: Rectangle {
+                    width: ListView.view.width
+                    height: 112
+                    radius: 6
+                    color: index % 2 ? "#f2f6f2" : "white"
+                    border.color: "#d8e2d9"
+                    ColumnLayout { anchors.fill: parent; anchors.margins: 7; spacing: 4
+                        RowLayout { Layout.fillWidth: true
+                            Label { text: date + "  ·  " + Number(amount).toFixed(2).replace(".", ",") + " zł"; font.bold: true; Layout.preferredWidth: 220 }
+                            Label { text: description; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
+                        RowLayout { Layout.fillWidth: true; spacing: 6
+                            ComboBox { Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; currentIndex: root.dictionaryIndex(root.payeeRows, payeeId)
+                                onActivated: { importRows.setProperty(index, "payeeId", currentValue); for (var p=0; p<root.payeeRows.length; ++p) if (Number(root.payeeRows[p].id)===Number(currentValue)) { if (Number(root.payeeRows[p].subcategoryId)>0) importRows.setProperty(index,"subcategoryId",Number(root.payeeRows[p].subcategoryId)); break } }
+                            }
+                            ComboBox { Layout.fillWidth: true; model: root.memberRows; textRole: "name"; valueRole: "id"; currentIndex: root.dictionaryIndex(root.memberRows, memberId); onActivated: importRows.setProperty(index,"memberId",currentValue) }
+                            ComboBox { Layout.fillWidth: true; model: root.importSubcategoryRows; textRole: "name"; valueRole: "id"; currentIndex: root.dictionaryIndex(root.importSubcategoryRows, subcategoryId); onActivated: importRows.setProperty(index,"subcategoryId",currentValue) }
+                            CheckBox { text: "Importuj"; checked: include; onToggled: importRows.setProperty(index,"include",checked) }
+                        }
+                    }
+                }
+            }
+            Label { id: importError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             RowLayout { Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 Button { text: "Anuluj"; onClicked: importDialog.close() }
-                Button { text: "Importuj"; highlighted: true; onClicked: { importError.text=financeStore.importCsv(importPath.text,importAccount.currentValue,importPayee.currentValue,importSubcategory.currentValue,importMember.currentValue); if (importError.text.startsWith("Zaimportowano")) { importDialog.close(); root.reload(); csvMessage.text=importError.text; csvMessageDialog.open() } } }
+                Button { text: "Importuj zaznaczone"; highlighted: true; onClicked: { importError.text=financeStore.importCsvRows(importAccount.currentValue,root.importRowsData()); if (importError.text.startsWith("Zaimportowano")) { importDialog.close(); root.reload(); csvMessage.text=importError.text; csvMessageDialog.open() } } }
             }
         }
     }
+
+    ListModel { id: importRows }
 
     Dialog {
         id: transferDialog
