@@ -26,6 +26,7 @@ public:
     Q_INVOKABLE QVariantMap monthlySummary(int year, int month) const;
     Q_INVOKABLE QVariantList expenseBreakdown(const QString &startDate, const QString &endDate) const;
     Q_INVOKABLE QVariantList payeeMonthlyReport(int payeeId, const QString &startDate, const QString &endDate) const;
+    Q_INVOKABLE QVariantList payeeTransactionReport(int payeeId, const QString &startDate, const QString &endDate) const;
     Q_INVOKABLE QVariantMap budget(const QString &month) const;
     Q_INVOKABLE QString saveBudget(const QString &month, double income, const QVariantList &items);
     Q_INVOKABLE QString addTransaction(const QString &date, int payeeId, double amount,

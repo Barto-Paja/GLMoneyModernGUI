@@ -36,6 +36,7 @@ ApplicationWindow {
     property var expenseTree: []
     property var expandedExpenseCategories: ({})
     property var payeeReportRows: []
+    property var payeeReportDetails: []
     property int reportMode: 0
     property string dictionaryKind: "accounts"
     property var dictionaryRows: []
@@ -407,7 +408,7 @@ ApplicationWindow {
                     ComboBox { id: reportPayee; visible: root.reportMode===1; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz kontrahenta" : currentText }
                     TextField { id: reportStart; text: root.monthStart(); placeholderText: "Od (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
                     TextField { id: reportEnd; text: root.today(); placeholderText: "Do (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
-                    Button { text: "Generuj raport"; onClicked: { if (root.reportMode===0) root.loadExpenseReport(); else root.payeeReportRows=financeStore.payeeMonthlyReport(reportPayee.currentValue, reportStart.text, reportEnd.text) } }
+                    Button { text: "Generuj raport"; onClicked: { if (root.reportMode===0) root.loadExpenseReport(); else { root.payeeReportRows=financeStore.payeeMonthlyReport(reportPayee.currentValue, reportStart.text, reportEnd.text); root.payeeReportDetails=financeStore.payeeTransactionReport(reportPayee.currentValue, reportStart.text, reportEnd.text) } } }
                     Item { Layout.fillWidth: true }
                     Label { visible: root.reportMode===0; text: "Razem: " + root.money(root.expenses.reduce((sum,item)=>sum+Number(item.amount),0)); color: ink; font.bold: true }
                 }
@@ -418,6 +419,35 @@ ApplicationWindow {
                     Button { text: "Bieżący rok"; onClicked: root.chooseReportPeriod("thisYear") }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#dfe8df" }
+                Label { visible: root.reportMode===1; text: "Sumy miesięczne"; color: ink; font.pixelSize: 14; font.bold: true; Layout.topMargin: 5 }
+                Repeater { visible: root.reportMode===1; model: root.payeeReportRows
+                    delegate: Rectangle { Layout.fillWidth: true; height: 46; radius: 7; color: index % 2 ? "#f2f6f2" : "#e8f1e9"
+                        RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 10
+                            Text { text: modelData.month; color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 100 }
+                            Text { text: "Przychody: " + root.money(modelData.income); color: "#217346"; font.pixelSize: 11; Layout.fillWidth: true }
+                            Text { text: "Wydatki: " + root.money(modelData.expenses); color: "#a74343"; font.pixelSize: 11; Layout.fillWidth: true }
+                            Text { text: "Saldo: " + root.money(modelData.balance); color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 170; horizontalAlignment: Text.AlignRight }
+                        }
+                    }
+                }
+                Label { visible: root.reportMode===1; text: "Szczegóły transakcji"; color: ink; font.pixelSize: 14; font.bold: true; Layout.topMargin: 10 }
+                RowLayout { visible: root.reportMode===1; Layout.fillWidth: true; Layout.preferredHeight: 28
+                    Text { text: "Data"; color: muted; font.pixelSize: 10; font.bold: true; Layout.preferredWidth: 110 }
+                    Text { text: "Kategoria / podkategoria"; color: muted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
+                    Text { text: "Kwota"; color: muted; font.pixelSize: 10; font.bold: true; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
+                }
+                Repeater { visible: root.reportMode===1; model: root.payeeReportDetails
+                    delegate: Rectangle { Layout.fillWidth: true; height: 42; color: index % 2 ? "#f7faf7" : "white"
+                        RowLayout { anchors.fill: parent; spacing: 10
+                            Text { text: modelData.date; color: ink; font.pixelSize: 12; Layout.preferredWidth: 110 }
+                            ColumnLayout { spacing: 1; Layout.fillWidth: true
+                                Text { text: modelData.category || "Bez kategorii"; color: ink; font.pixelSize: 11; font.bold: true }
+                                Text { text: modelData.subcategory || "Bez podkategorii"; color: muted; font.pixelSize: 11 }
+                            }
+                            Text { text: root.money(modelData.amount); color: Number(modelData.amount)>=0 ? "#217346" : "#a74343"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
+                        }
+                    }
+                }
                 RowLayout { visible: root.reportMode===0; Layout.fillWidth: true; Layout.preferredHeight: 30; spacing: 10
                     Text { text: "Kategoria / podkategoria"; color: muted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true }
                     Text { text: "Wydatki"; color: muted; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 140 }
@@ -437,15 +467,8 @@ ApplicationWindow {
                         MouseArea { anchors.fill: parent; enabled: root.reportMode===0 && modelData.type==="category"; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: root.toggleExpenseCategory(modelData.name) }
                     }
                 }
-                Repeater { visible: root.reportMode===1; model: root.payeeReportRows
-                    delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 42
-                        Text { text: modelData.month; color: ink; font.pixelSize: 12; font.bold: true; Layout.fillWidth: true }
-                        Text { text: "Przychody " + root.money(modelData.income) + " · Wydatki " + root.money(modelData.expenses); color: muted; font.pixelSize: 11; Layout.fillWidth: true }
-                        Text { text: root.money(modelData.balance); color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
-                    }
-                }
                 Item { Layout.fillHeight: true }
-                Label { visible: (root.reportMode===0 ? root.expenseTree.length : root.payeeReportRows.length) === 0; text: financeStore.connected ? "Brak danych raportu w wybranym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
+                Label { visible: root.reportMode===0 && root.expenseTree.length===0 || root.reportMode===1 && root.payeeReportRows.length===0 && root.payeeReportDetails.length===0; text: financeStore.connected ? "Brak danych raportu w wybranym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
             }
         }
 

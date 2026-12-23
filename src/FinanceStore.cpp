@@ -246,6 +246,30 @@ QVariantList FinanceStore::payeeMonthlyReport(int payeeId, const QString &startD
     return result;
 }
 
+QVariantList FinanceStore::payeeTransactionReport(int payeeId, const QString &startDate, const QString &endDate) const
+{
+    QVariantList result;
+    if (!connected() || payeeId <= 0) return result;
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT t.[when], c.name AS category, s.name AS subcategory, t.amount*t.multiplicand AS amount, t.note "
+                                 "FROM [Transaction] t LEFT JOIN Subcategory s ON s.subcategory_id=t.category_id "
+                                 "LEFT JOIN Category c ON c.category_id=s.category_id "
+                                 "WHERE t.payee_id=:payee AND date(t.[when]) BETWEEN date(:start) AND date(:end) "
+                                 "ORDER BY date(t.[when]) DESC, t.transaction_id DESC"));
+    query.bindValue(QStringLiteral(":payee"), payeeId);
+    query.bindValue(QStringLiteral(":start"), startDate);
+    query.bindValue(QStringLiteral(":end"), endDate);
+    if (!query.exec()) return result;
+    while (query.next()) result.append(QVariantMap {
+        {QStringLiteral("date"), query.value(QStringLiteral("when"))},
+        {QStringLiteral("category"), query.value(QStringLiteral("category"))},
+        {QStringLiteral("subcategory"), query.value(QStringLiteral("subcategory"))},
+        {QStringLiteral("amount"), query.value(QStringLiteral("amount"))},
+        {QStringLiteral("note"), query.value(QStringLiteral("note"))}
+    });
+    return result;
+}
+
 QVariantMap FinanceStore::budget(const QString &month) const
 {
     QVariantMap result {{QStringLiteral("income"), 0.0}, {QStringLiteral("items"), QVariantList()}};
