@@ -9,6 +9,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSettings>
+#include <QUrl>
 #include <QVariantMap>
 #include <QUuid>
 
@@ -34,7 +35,8 @@ QString FinanceStore::databasePath() const { return m_databasePath; }
 
 bool FinanceStore::connectDatabase(const QString &path)
 {
-    const QString candidatePath = QFileInfo(path).absoluteFilePath();
+    const QUrl pathUrl = QUrl::fromUserInput(path);
+    const QString candidatePath = pathUrl.isLocalFile() ? pathUrl.toLocalFile() : QFileInfo(path).absoluteFilePath();
     auto fail = [this](const QString &message) {
         m_status = message;
         emit connectedChanged();
@@ -306,7 +308,9 @@ QString FinanceStore::importCsv(const QString &path, int accountId, int payeeId,
 {
     if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
     if (accountId <= 0 || payeeId <= 0 || subcategoryId <= 0 || memberId <= 0) return QStringLiteral("Wybierz konto, kontrahenta, podkategorię i centrum kosztów.");
-    QFile file(path);
+    const QUrl pathUrl = QUrl::fromUserInput(path);
+    const QString localPath = pathUrl.isLocalFile() ? pathUrl.toLocalFile() : path;
+    QFile file(localPath);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return file.errorString();
     QTextStream stream(&file);
     stream.setEncoding(QStringConverter::Utf8);
@@ -368,7 +372,9 @@ QString FinanceStore::importCsv(const QString &path, int accountId, int payeeId,
 QString FinanceStore::exportCsv(const QString &path, const QString &startDate, const QString &endDate, int accountId) const
 {
     if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
-    QFile file(path);
+    const QUrl pathUrl = QUrl::fromUserInput(path);
+    const QString localPath = pathUrl.isLocalFile() ? pathUrl.toLocalFile() : path;
+    QFile file(localPath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) return file.errorString();
     QTextStream stream(&file);
     stream.setEncoding(QStringConverter::Utf8);

@@ -413,7 +413,7 @@ Window {
         title: "Wybierz bazę GLMoney"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Baza SQLite (*.db *.sqlite *.sqlite3)", "Wszystkie pliki (*)"]
-        onAccepted: settingsPath.text = selectedFile.toLocalFile()
+        onAccepted: settingsPath.text = String(selectedFile)
     }
 
     Window {
@@ -497,7 +497,7 @@ Window {
         title: "Wybierz plik transakcji CSV"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Pliki CSV (*.csv)", "Wszystkie pliki (*)"]
-        onAccepted: { importPath.text=selectedFile.toLocalFile(); importDialog.open() }
+        onAccepted: { importPath.text=String(selectedFile); importDialog.open() }
     }
     FileDialog {
         id: csvSave
@@ -505,7 +505,7 @@ Window {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "csv"
         nameFilters: ["Pliki CSV (*.csv)"]
-        onAccepted: { var result=financeStore.exportCsv(selectedFile.toLocalFile(),startDate.text,endDate.text,filterAccount.currentValue||0); csvMessage.text=result || "Eksport zapisany."; csvMessageDialog.open() }
+        onAccepted: { var result=financeStore.exportCsv(String(selectedFile),startDate.text,endDate.text,filterAccount.currentValue||0); csvMessage.text=result || "Eksport zapisany."; csvMessageDialog.open() }
     }
     Dialog { id: csvMessageDialog; title: "Eksport CSV"; modal: true; anchors.centerIn: parent; standardButtons: Dialog.Ok; contentItem: Label { id: csvMessage; text: ""; wrapMode: Text.WordWrap } }
     Dialog {
