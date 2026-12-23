@@ -9,6 +9,7 @@ class FinanceStore final : public QObject
     Q_OBJECT
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(QString status READ status NOTIFY connectedChanged)
+    Q_PROPERTY(QString databasePath READ databasePath NOTIFY connectedChanged)
 
 public:
     explicit FinanceStore(QObject *parent = nullptr);
@@ -16,6 +17,7 @@ public:
 
     bool connected() const;
     QString status() const;
+    QString databasePath() const;
     Q_INVOKABLE bool connectDatabase(const QString &path);
     Q_INVOKABLE QVariantList dictionary(const QString &kind, int parentId = 0) const;
     Q_INVOKABLE QVariantList transactions(const QString &startDate, const QString &endDate, int accountId = 0) const;

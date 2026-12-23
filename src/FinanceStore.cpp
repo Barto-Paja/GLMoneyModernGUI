@@ -8,6 +8,7 @@
 #include <QLocale>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSettings>
 #include <QVariantMap>
 #include <QUuid>
 
@@ -15,7 +16,9 @@ FinanceStore::FinanceStore(QObject *parent) : QObject(parent),
     m_connectionName(QStringLiteral("glmoney-modern-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)))
 {
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
-    connectDatabase(qEnvironmentVariable("GLMONEY_DB_PATH", QStringLiteral("./data_budzet.db")));
+    QSettings settings(QStringLiteral("Barto-Paja"), QStringLiteral("GLMoneyModernGUI"));
+    const QString defaultPath = qEnvironmentVariable("GLMONEY_DB_PATH", QStringLiteral("./data_budzet.db"));
+    connectDatabase(settings.value(QStringLiteral("database/path"), defaultPath).toString());
 }
 
 FinanceStore::~FinanceStore()
@@ -27,44 +30,58 @@ FinanceStore::~FinanceStore()
 
 bool FinanceStore::connected() const { return m_schemaReady && m_database.isOpen(); }
 QString FinanceStore::status() const { return m_status; }
+QString FinanceStore::databasePath() const { return m_databasePath; }
 
 bool FinanceStore::connectDatabase(const QString &path)
 {
-    m_database.close();
-    m_databasePath = QFileInfo(path).absoluteFilePath();
-    m_schemaReady = false;
-    if (!QFileInfo::exists(m_databasePath)) {
-        m_status = QStringLiteral("Nie znaleziono bazy: %1").arg(m_databasePath);
+    const QString candidatePath = QFileInfo(path).absoluteFilePath();
+    auto fail = [this](const QString &message) {
+        m_status = message;
         emit connectedChanged();
         return false;
-    }
-    m_database.setDatabaseName(m_databasePath);
-    if (!m_database.open()) {
-        m_status = m_database.lastError().text();
-        emit connectedChanged();
-        return false;
-    }
-    QSqlQuery check(m_database);
-    if (!check.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type='table'") )) {
-        m_status = check.lastError().text();
-        m_database.close();
-        emit connectedChanged();
-        return false;
-    }
-    QStringList tables;
-    while (check.next()) tables << check.value(0).toString().toLower();
-    const QStringList required {QStringLiteral("account"), QStringLiteral("category"), QStringLiteral("subcategory"),
-                                QStringLiteral("member"), QStringLiteral("payee"), QStringLiteral("transaction")};
-    for (const QString &table : required) {
-        if (!tables.contains(table)) {
-            m_status = QStringLiteral("Wybrany plik nie zawiera bazy GLMoney (brak tabeli %1).").arg(table);
-            m_database.close();
-            emit connectedChanged();
-            return false;
+    };
+    if (!QFileInfo::exists(candidatePath))
+        return fail(QStringLiteral("Nie znaleziono bazy: %1").arg(candidatePath));
+
+    const QString probeName = m_connectionName + QStringLiteral("-probe");
+    bool validSchema = false;
+    QString validationError;
+    {
+        QSqlDatabase probe = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), probeName);
+        probe.setDatabaseName(candidatePath);
+        if (!probe.open()) validationError = probe.lastError().text();
+        else {
+            QSqlQuery check(probe);
+            if (!check.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type='table'"))) validationError = check.lastError().text();
+            else {
+                QStringList tables;
+                while (check.next()) tables << check.value(0).toString().toLower();
+                const QStringList required {QStringLiteral("account"), QStringLiteral("category"), QStringLiteral("subcategory"),
+                                            QStringLiteral("member"), QStringLiteral("payee"), QStringLiteral("transaction")};
+                validSchema = true;
+                for (const QString &table : required) {
+                    if (!tables.contains(table)) {
+                        validationError = QStringLiteral("Wybrany plik nie zawiera bazy GLMoney (brak tabeli %1).").arg(table);
+                        validSchema = false;
+                        break;
+                    }
+                }
+            }
         }
+        probe.close();
+        probe = QSqlDatabase();
     }
+    QSqlDatabase::removeDatabase(probeName);
+    if (!validSchema) return fail(validationError);
+
+    m_database.close();
+    m_database.setDatabaseName(candidatePath);
+    if (!m_database.open()) return fail(m_database.lastError().text());
+    m_databasePath = candidatePath;
     m_schemaReady = true;
     m_status = QStringLiteral("Połączono z %1").arg(m_databasePath);
+    QSettings settings(QStringLiteral("Barto-Paja"), QStringLiteral("GLMoneyModernGUI"));
+    settings.setValue(QStringLiteral("database/path"), m_databasePath);
     emit connectedChanged();
     return true;
 }

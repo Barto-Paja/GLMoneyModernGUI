@@ -83,6 +83,11 @@ Window {
                 }
             }
             Item { Layout.fillHeight: true }
+            Button {
+                Layout.fillWidth: true; Layout.preferredHeight: 40; Layout.bottomMargin: 12
+                text: "⚙  Ustawienia"
+                onClicked: settingsWindow.show()
+            }
             Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: 100; radius: 12; color: "#f5f7fb"; Layout.bottomMargin: 15
                 Column { anchors.fill: parent; anchors.margins: 13; spacing: 7
@@ -311,6 +316,73 @@ Window {
     }
 
     property var budgetRows: []
+
+    FileDialog {
+        id: databaseFileDialog
+        title: "Wybierz bazę GLMoney"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Baza SQLite (*.db *.sqlite *.sqlite3)", "Wszystkie pliki (*)"]
+        onAccepted: settingsPath.text = selectedFile.toLocalFile()
+    }
+
+    Window {
+        id: settingsWindow
+        width: 660
+        height: 480
+        minimumWidth: 600
+        minimumHeight: 430
+        title: "GLMoney · Ustawienia"
+        color: "#f5f7fb"
+        modality: Qt.ApplicationModal
+        flags: Qt.Dialog
+        onVisibleChanged: if (visible && financeStore.databasePath.length > 0) settingsPath.text = financeStore.databasePath
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 28
+            spacing: 18
+            RowLayout { Layout.fillWidth: true; spacing: 12
+                Rectangle { width: 42; height: 42; radius: 12; color: "#edf2ff"; Text { anchors.centerIn: parent; text: "⚙"; color: accent; font.pixelSize: 22 } }
+                Column { spacing: 3
+                    Text { text: "Ustawienia połączenia"; color: ink; font.pixelSize: 21; font.bold: true }
+                    Text { text: "Wybierz plik SQLite używany przez GLMoney."; color: muted; font.pixelSize: 12 }
+                }
+                Item { Layout.fillWidth: true }
+                Button { text: "×"; flat: true; onClicked: settingsWindow.hide() }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#e8ecf3" }
+            Rectangle {
+                Layout.fillWidth: true; Layout.preferredHeight: 112; radius: 12
+                color: financeStore.connected ? "#edf8f2" : "#fff6e9"
+                ColumnLayout { anchors.fill: parent; anchors.margins: 16; spacing: 6
+                    Text { text: "AKTUALNY STAN"; color: muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.1 }
+                    Text { text: financeStore.connected ? "Połączono" : "Brak połączenia"; color: financeStore.connected ? "#21845e" : "#ac6b25"; font.pixelSize: 15; font.bold: true }
+                    Text { text: financeStore.status; color: ink; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                }
+            }
+            Text { text: "PLIK BAZY DANYCH"; color: muted; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1 }
+            RowLayout { Layout.fillWidth: true; spacing: 8
+                TextField { id: settingsPath; Layout.fillWidth: true; placeholderText: "Wskaż plik data_budzet.db"; selectByMouse: true }
+                Button { text: "Wybierz plik…"; onClicked: databaseFileDialog.open() }
+            }
+            Label { id: settingsError; text: ""; visible: text.length > 0; color: "#b54545"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Item { Layout.fillHeight: true }
+            RowLayout { Layout.fillWidth: true
+                Label { text: "Ścieżka zapisywana dla ModernGUI; GLMoney zachowuje dotychczasową konfigurację."; color: muted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Button { text: "Anuluj"; onClicked: settingsWindow.hide() }
+                Button {
+                    text: "Połącz z bazą"; highlighted: true
+                    onClicked: {
+                        if (financeStore.connectDatabase(settingsPath.text.trim())) {
+                            settingsError.text = ""
+                            root.reload()
+                            settingsWindow.hide()
+                        } else settingsError.text = financeStore.status
+                    }
+                }
+            }
+        }
+    }
 
     Dialog {
         id: connectDialog
