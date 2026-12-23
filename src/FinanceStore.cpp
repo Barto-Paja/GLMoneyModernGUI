@@ -361,43 +361,32 @@ QString FinanceStore::importCsv(const QString &path, int accountId, int payeeId,
         ++lineNumber;
         if (line.isEmpty()) continue;
         const QStringList columns = line.split(';');
-        if (columns.size() < 5) { m_database.rollback(); return QStringLiteral("Wiersz %1 ma mniej niż 5 kolumn.").arg(lineNumber); }
-        int dateColumn = 0;
-        QDate date = QDate::fromString(columns.at(0).trimmed(), Qt::ISODate);
-        if (!date.isValid() && columns.size() >= 7) {
-            dateColumn = 3;
-            date = QDate::fromString(columns.at(dateColumn).trimmed().remove(QLatin1Char('"')), Qt::ISODate);
-        }
+        // GLMoney's import dialog accepts exactly seven semicolon-delimited
+        // fields. It reads date from field 1, description from field 2 and
+        // signed PLN amount from field 5; other fields are intentionally not
+        // mapped into the transaction.
+        if (columns.size() != 7) continue;
+        const QDate date = QDate::fromString(columns.at(0).trimmed().remove(QLatin1Char('"')), QStringLiteral("yyyy-MM-dd"));
+        if (!date.isValid()) continue;
         QString amountText = columns.at(4).trimmed();
-        amountText.remove(QLatin1Char('"'));
         amountText.remove(QStringLiteral("PLN"), Qt::CaseInsensitive);
         amountText.remove(QLatin1Char(' '));
-        amountText.replace(',', '.');
+        amountText.remove(QLatin1Char('"'));
+        const QLocale polish(QLocale::Polish);
         bool ok = false;
-        const double signedAmount = amountText.toDouble(&ok);
-        if (!date.isValid() || !ok || qFuzzyIsNull(signedAmount)) { m_database.rollback(); return QStringLiteral("Nieprawidłowa data lub kwota w wierszu %1.").arg(lineNumber); }
-        int rowAccount = accountId, rowPayee = payeeId, rowSubcategory = subcategoryId, rowMember = memberId;
-        QString note = columns.at(1).trimmed();
-        if (dateColumn == 3 && columns.size() >= 7) {
-            auto findId = [&](const QString &sql, const QString &name, int fallback) {
-                QSqlQuery lookup(m_database); lookup.prepare(sql); lookup.bindValue(QStringLiteral(":name"), name.trimmed().remove(QLatin1Char('"')));
-                return lookup.exec() && lookup.next() ? lookup.value(0).toInt() : fallback;
-            };
-            rowAccount = findId(QStringLiteral("SELECT account_id FROM Account WHERE name=:name"), columns.at(0), rowAccount);
-            rowPayee = findId(QStringLiteral("SELECT payee_id FROM Payee WHERE name=:name"), columns.at(1), rowPayee);
-            rowMember = findId(QStringLiteral("SELECT member_id FROM Member WHERE name=:name"), columns.at(2), rowMember);
-            rowSubcategory = findId(QStringLiteral("SELECT subcategory_id FROM Subcategory WHERE name=:name"), columns.at(6), rowSubcategory);
-            note = columns.size() > 7 ? columns.at(7).trimmed() : QString();
-        }
+        const double signedAmount = polish.toDouble(amountText.trimmed(), &ok);
+        if (!ok) { m_database.rollback(); return QStringLiteral("Nieprawidłowa kwota w wierszu %1.").arg(lineNumber); }
         QSqlQuery insert(m_database);
         insert.prepare(QStringLiteral("INSERT INTO [Transaction] ([when],payee_id,amount,category_id,member_id,note,acount_id,multiplicand) VALUES (:date,:payee,:amount,:category,:member,:note,:account,:direction)"));
         insert.bindValue(QStringLiteral(":date"), date.toString(Qt::ISODate));
-        insert.bindValue(QStringLiteral(":payee"), rowPayee);
+        insert.bindValue(QStringLiteral(":payee"), payeeId);
         insert.bindValue(QStringLiteral(":amount"), qAbs(signedAmount));
-        insert.bindValue(QStringLiteral(":category"), rowSubcategory);
-        insert.bindValue(QStringLiteral(":member"), rowMember);
-        insert.bindValue(QStringLiteral(":note"), note);
-        insert.bindValue(QStringLiteral(":account"), rowAccount);
+        insert.bindValue(QStringLiteral(":category"), subcategoryId);
+        insert.bindValue(QStringLiteral(":member"), memberId);
+        // GLMoney shows the imported description as a preview/progress label;
+        // it does not save that field as the transaction note.
+        insert.bindValue(QStringLiteral(":note"), QString());
+        insert.bindValue(QStringLiteral(":account"), accountId);
         insert.bindValue(QStringLiteral(":direction"), signedAmount > 0 ? 1 : -1);
         if (!insert.exec()) { const QString error = insert.lastError().text(); m_database.rollback(); return QStringLiteral("Wiersz %1: %2").arg(lineNumber).arg(error); }
         ++imported;

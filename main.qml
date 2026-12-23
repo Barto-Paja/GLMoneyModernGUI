@@ -650,7 +650,7 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         property var importSubs: []
         contentItem: ColumnLayout { spacing: 10
-            Label { text: "Format bankowy GLMoney (data w kolumnie 1, kwota w kolumnie 5) lub eksport GLMoney. Import jest zapisywany jako jedna transakcja na każdy wiersz."; color: muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Label { text: "Format importu GLMoney: dokładnie 7 pól rozdzielonych średnikami; data w polu 1 (RRRR-MM-DD), opis w polu 2, kwota w polu 5 (zł lub PLN, przecinek dziesiętny). Wybrane konto, kontrahent, podkategoria i centrum kosztów zostaną przypisane do każdej importowanej transakcji."; color: muted; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             TextField { id: importPath; Layout.fillWidth: true; readOnly: true }
             ComboBox { id: importAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Konto domyślne" : currentText }
             ComboBox { id: importPayee; Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kontrahent domyślny" : currentText }
