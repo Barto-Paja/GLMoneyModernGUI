@@ -20,6 +20,8 @@ Window {
     property var rows: []
     property var categories: []
     property var expenses: []
+    property var payeeReportRows: []
+    property int reportMode: 0
     property string dictionaryKind: "accounts"
     property var dictionaryRows: []
     property var accountRows: []
@@ -109,6 +111,11 @@ Window {
                 visible: !financeStore.connected
                 text: "Połącz bazę"; Layout.preferredHeight: 42
                 onClicked: connectDialog.open()
+            }
+            Button {
+                visible: root.page === 1 && financeStore.connected
+                text: "Transfer między kontami"; Layout.preferredHeight: 42
+                onClicked: transferDialog.open()
             }
             Button {
                 visible: root.page === 0 || root.page === 1
@@ -247,22 +254,24 @@ Window {
             Layout.fillWidth: true; Layout.fillHeight: true; radius: 13; color: "white"; border.color: "#edf0f5"
             ColumnLayout { anchors.fill: parent; anchors.margins: 20; spacing: 14
                 RowLayout { Layout.fillWidth: true
-                    TextField { id: reportStart; text: root.monthStart(); placeholderText: "Od (RRRR-MM-DD)"; Layout.preferredWidth: 170 }
-                    TextField { id: reportEnd; text: root.today(); placeholderText: "Do (RRRR-MM-DD)"; Layout.preferredWidth: 170 }
-                    Button { text: "Generuj raport"; onClicked: root.expenses=financeStore.expenseBreakdown(reportStart.text, reportEnd.text) }
+                    ComboBox { id: reportType; model: ["Wydatki według kategorii", "Raport kontrahenta"]; onActivated: root.reportMode=currentIndex }
+                    ComboBox { id: reportPayee; visible: root.reportMode===1; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Wybierz kontrahenta" : currentText }
+                    TextField { id: reportStart; text: root.monthStart(); placeholderText: "Od (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
+                    TextField { id: reportEnd; text: root.today(); placeholderText: "Do (RRRR-MM-DD)"; Layout.preferredWidth: 160 }
+                    Button { text: "Generuj raport"; onClicked: { if (root.reportMode===0) root.expenses=financeStore.expenseBreakdown(reportStart.text, reportEnd.text); else root.payeeReportRows=financeStore.payeeMonthlyReport(reportPayee.currentValue, reportStart.text, reportEnd.text) } }
                     Item { Layout.fillWidth: true }
-                    Label { text: "Razem: " + root.money(root.expenses.reduce((sum,item)=>sum+Number(item.amount),0)); color: ink; font.bold: true }
+                    Label { visible: root.reportMode===0; text: "Razem: " + root.money(root.expenses.reduce((sum,item)=>sum+Number(item.amount),0)); color: ink; font.bold: true }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
-                Repeater { model: root.expenses
+                Repeater { model: root.reportMode===0 ? root.expenses : root.payeeReportRows
                     delegate: RowLayout { Layout.fillWidth: true; Layout.preferredHeight: 42
-                        Text { text: modelData.category; color: ink; font.pixelSize: 12; font.bold: true; Layout.fillWidth: true }
-                        Text { text: modelData.subcategory; color: muted; font.pixelSize: 11; Layout.fillWidth: true }
-                        Text { text: root.money(modelData.amount); color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 120; horizontalAlignment: Text.AlignRight }
+                        Text { text: root.reportMode===0 ? modelData.category : modelData.month; color: ink; font.pixelSize: 12; font.bold: true; Layout.fillWidth: true }
+                        Text { text: root.reportMode===0 ? modelData.subcategory : ("Przychody " + root.money(modelData.income) + " · Wydatki " + root.money(modelData.expenses)); color: muted; font.pixelSize: 11; Layout.fillWidth: true }
+                        Text { text: root.money(root.reportMode===0 ? modelData.amount : modelData.balance); color: ink; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 140; horizontalAlignment: Text.AlignRight }
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Label { visible: root.expenses.length === 0; text: financeStore.connected ? "Brak wydatków w tym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
+                Label { visible: (root.reportMode===0 ? root.expenses.length : root.payeeReportRows.length) === 0; text: financeStore.connected ? "Brak danych raportu w wybranym zakresie." : "Połącz bazę danych, aby wygenerować raport."; color: muted }
             }
         }
 
@@ -314,6 +323,47 @@ Window {
             RowLayout { Layout.fillWidth: true; Item { Layout.fillWidth: true }
                 Button { text: "Anuluj"; onClicked: connectDialog.close() }
                 Button { text: "Połącz"; onClicked: { if (financeStore.connectDatabase(databasePath.text)) { connectDialog.close(); root.reload() } else connectionError.text = financeStore.status } } }
+        }
+    }
+
+    Dialog {
+        id: transferDialog
+        title: "Transfer między kontami"
+        modal: true
+        anchors.centerIn: parent
+        width: 540
+        standardButtons: Dialog.NoButton
+        property var sourceSubs: []
+        property var targetSubs: []
+        contentItem: ColumnLayout { spacing: 9
+            Label { text: "Zapisuje wypływ i wpływ jako jedną atomową operację."; color: muted; font.pixelSize: 11 }
+            RowLayout { Layout.fillWidth: true
+                ComboBox { id: transferSourceAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Konto źródłowe" : currentText }
+                ComboBox { id: transferTargetAccount; Layout.fillWidth: true; model: root.accountRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Konto docelowe" : currentText }
+            }
+            RowLayout { Layout.fillWidth: true
+                ComboBox { id: transferSourcePayee; Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Płatnik lustrzany źródła" : currentText }
+                ComboBox { id: transferTargetPayee; Layout.fillWidth: true; model: root.payeeRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Płatnik lustrzany celu" : currentText }
+            }
+            RowLayout { Layout.fillWidth: true
+                ComboBox { id: transferSourceCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kategoria wpływu" : currentText; onActivated: transferDialog.sourceSubs=financeStore.dictionary("subcategories",currentValue) }
+                ComboBox { id: transferTargetCategory; Layout.fillWidth: true; model: root.categoryRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Kategoria kosztu" : currentText; onActivated: transferDialog.targetSubs=financeStore.dictionary("subcategories",currentValue) }
+            }
+            RowLayout { Layout.fillWidth: true
+                ComboBox { id: transferSourceSubcategory; Layout.fillWidth: true; model: transferDialog.sourceSubs; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Podkategoria wpływu" : currentText }
+                ComboBox { id: transferTargetSubcategory; Layout.fillWidth: true; model: transferDialog.targetSubs; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Podkategoria kosztu" : currentText }
+            }
+            RowLayout { Layout.fillWidth: true
+                ComboBox { id: transferMember; Layout.fillWidth: true; model: root.memberRows; textRole: "name"; valueRole: "id"; displayText: currentIndex<0 ? "Centrum kosztów" : currentText }
+                TextField { id: transferAmount; Layout.fillWidth: true; placeholderText: "Kwota"; inputMethodHints: Qt.ImhFormattedNumbersOnly }
+                TextField { id: transferDate; Layout.fillWidth: true; text: root.today(); placeholderText: "RRRR-MM-DD" }
+            }
+            Label { id: transferError; text: ""; visible: text.length>0; color: "#b54545"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            RowLayout { Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "Anuluj"; onClicked: transferDialog.close() }
+                Button { text: "Zapisz transfer"; highlighted: true; onClicked: { transferError.text=financeStore.transfer(transferSourceAccount.currentValue,transferSourcePayee.currentValue,transferSourceSubcategory.currentValue,transferTargetAccount.currentValue,transferTargetPayee.currentValue,transferTargetSubcategory.currentValue,transferMember.currentValue,transferDate.text,Number(transferAmount.text.replace(",","."))); if (!transferError.text) { root.reload(); transferDialog.close() } } }
+            }
         }
     }
 

@@ -21,11 +21,15 @@ public:
     Q_INVOKABLE QVariantList transactions(const QString &startDate, const QString &endDate, int accountId = 0) const;
     Q_INVOKABLE QVariantMap monthlySummary(int year, int month) const;
     Q_INVOKABLE QVariantList expenseBreakdown(const QString &startDate, const QString &endDate) const;
+    Q_INVOKABLE QVariantList payeeMonthlyReport(int payeeId, const QString &startDate, const QString &endDate) const;
     Q_INVOKABLE QVariantMap budget(const QString &month) const;
     Q_INVOKABLE QString saveBudget(const QString &month, double income, const QVariantList &items);
     Q_INVOKABLE QString addTransaction(const QString &date, int payeeId, double amount,
                                        int subcategoryId, int memberId, int accountId,
                                        const QString &note, bool income);
+    Q_INVOKABLE QString transfer(int sourceAccount, int sourcePayee, int sourceSubcategory,
+                                 int targetAccount, int targetPayee, int targetSubcategory,
+                                 int memberId, const QString &date, double amount);
     Q_INVOKABLE QString addDictionaryEntry(const QString &kind, const QString &name,
                                            const QString &description = QString(), int parentId = 0);
 

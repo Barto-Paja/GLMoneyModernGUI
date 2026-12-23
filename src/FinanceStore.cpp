@@ -164,6 +164,25 @@ QVariantList FinanceStore::expenseBreakdown(const QString &startDate, const QStr
     return result;
 }
 
+QVariantList FinanceStore::payeeMonthlyReport(int payeeId, const QString &startDate, const QString &endDate) const
+{
+    QVariantList result;
+    if (!connected() || payeeId <= 0) return result;
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("SELECT strftime('%Y-%m', [when]) AS month, "
+                                 "SUM(CASE WHEN multiplicand > 0 THEN amount ELSE 0 END) AS income, "
+                                 "SUM(CASE WHEN multiplicand < 0 THEN amount ELSE 0 END) AS expenses, "
+                                 "SUM(amount * multiplicand) AS balance FROM [Transaction] "
+                                 "WHERE payee_id=:payee AND date([when]) BETWEEN date(:start) AND date(:end) "
+                                 "GROUP BY strftime('%Y-%m', [when]) ORDER BY month"));
+    query.bindValue(QStringLiteral(":payee"), payeeId);
+    query.bindValue(QStringLiteral(":start"), startDate);
+    query.bindValue(QStringLiteral(":end"), endDate);
+    if (!query.exec()) return result;
+    while (query.next()) result.append(QVariantMap {{QStringLiteral("month"), query.value(0)}, {QStringLiteral("income"), query.value(1)}, {QStringLiteral("expenses"), query.value(2)}, {QStringLiteral("balance"), query.value(3)}});
+    return result;
+}
+
 QVariantMap FinanceStore::budget(const QString &month) const
 {
     QVariantMap result {{QStringLiteral("income"), 0.0}, {QStringLiteral("items"), QVariantList()}};
@@ -259,6 +278,38 @@ QString FinanceStore::addTransaction(const QString &date, int payeeId, double am
     query.bindValue(QStringLiteral(":account"), accountId);
     query.bindValue(QStringLiteral(":direction"), income ? 1 : -1);
     if (!query.exec()) return query.lastError().text();
+    emit transactionsChanged();
+    return QString();
+}
+
+QString FinanceStore::transfer(int sourceAccount, int sourcePayee, int sourceSubcategory,
+                               int targetAccount, int targetPayee, int targetSubcategory,
+                               int memberId, const QString &date, double amount)
+{
+    if (!connected()) return QStringLiteral("Baza GLMoney nie jest dostępna.");
+    if (sourceAccount <= 0 || targetAccount <= 0 || sourceAccount == targetAccount || sourcePayee <= 0 || targetPayee <= 0 || sourceSubcategory <= 0 || targetSubcategory <= 0 || memberId <= 0 || amount <= 0 || !QDate::fromString(date, Qt::ISODate).isValid())
+        return QStringLiteral("Uzupełnij oba konta, płatników lustrzanych, kategorie, centrum kosztów, datę i kwotę. Konta źródłowe i docelowe muszą być różne.");
+    if (!m_database.transaction()) return m_database.lastError().text();
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("INSERT INTO [Transaction] ([when],payee_id,amount,category_id,member_id,note,acount_id,multiplicand) "
+                                 "VALUES (:date,:payee,:amount,:category,:member,:note,:account,:direction)"));
+    auto insert = [&](int account, int payee, int category, int direction) {
+        query.bindValue(QStringLiteral(":date"), date);
+        query.bindValue(QStringLiteral(":payee"), payee);
+        query.bindValue(QStringLiteral(":amount"), amount);
+        query.bindValue(QStringLiteral(":category"), category);
+        query.bindValue(QStringLiteral(":member"), memberId);
+        query.bindValue(QStringLiteral(":note"), QStringLiteral("Transfer środków pomiędzy kontami"));
+        query.bindValue(QStringLiteral(":account"), account);
+        query.bindValue(QStringLiteral(":direction"), direction);
+        return query.exec();
+    };
+    if (!insert(sourceAccount, targetPayee, targetSubcategory, -1) || !insert(targetAccount, sourcePayee, sourceSubcategory, 1)) {
+        const QString error = query.lastError().text();
+        m_database.rollback();
+        return error;
+    }
+    if (!m_database.commit()) { const QString error = m_database.lastError().text(); m_database.rollback(); return error; }
     emit transactionsChanged();
     return QString();
 }
