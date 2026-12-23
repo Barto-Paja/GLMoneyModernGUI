@@ -22,12 +22,12 @@ ApplicationWindow {
         buttonText: "#23412d"
         highlight: "#217346"
         highlightedText: "white"
-        placeholderText: "#829184"
+        placeholderText: "#66776a"
     }
 
     property int page: 0
     property string ink: "#1f2d22"
-    property string muted: "#68796b"
+    property string muted: "#526356"
     property string accent: "#217346"
     property var summary: ({income: 0, expenses: 0, balance: 0})
     property var rows: []
@@ -145,7 +145,7 @@ ApplicationWindow {
             RowLayout { Layout.fillWidth: true; Layout.bottomMargin: 38; spacing: 11
                 Rectangle { width: 38; height: 38; radius: 12; color: accent; Text { anchors.centerIn: parent; text: "G"; color: "white"; font.pixelSize: 22; font.bold: true } }
                 Column { spacing: 1; Text { text: "GLMoney"; color: "white"; font.pixelSize: 18; font.bold: true }
-                Text { text: "TWOJE FINANSE"; color: muted; font.pixelSize: 9; font.letterSpacing: 1.4 } }
+                Text { text: "TWOJE FINANSE"; color: "#d3e2d5"; font.pixelSize: 9; font.letterSpacing: 1.4 } }
             }
             Text { text: "MENU GŁÓWNE"; color: "#c2d7c7"; font.pixelSize: 10; font.bold: true; font.letterSpacing: 1.2; Layout.bottomMargin: 12 }
             Repeater {
@@ -182,8 +182,8 @@ ApplicationWindow {
     }
 
     ColumnLayout {
-        anchors.left: parent.left; anchors.leftMargin: 244; anchors.right: parent.right
-        anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 30; spacing: 20
+        anchors.left: parent.left; anchors.right: parent.right
+        anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.margins: 30; anchors.leftMargin: 290; spacing: 20
         RowLayout {
             Layout.fillWidth: true
             Column { spacing: 5
@@ -255,7 +255,7 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Text { visible: !financeStore.connected; text: "Wskaż istniejący plik data_budzet.db. ModernGUI korzysta z tej samej bazy co GLMoney."; color: "#a66a2c"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { visible: !financeStore.connected; text: "Wskaż istniejący plik data_budzet.db. ModernGUI korzysta z tej samej bazy co GLMoney."; color: "#854f18"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             }
         }
 
@@ -413,7 +413,7 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Label { visible: !financeStore.connected; text: "Wskaż bazę GLMoney, aby dodać i przeglądać słowniki."; color: "#a66a2c" }
+                Label { visible: !financeStore.connected; text: "Wskaż bazę GLMoney, aby dodać i przeglądać słowniki."; color: "#854f18" }
             }
         }
     }
@@ -446,7 +446,7 @@ ApplicationWindow {
             buttonText: "#23412d"
             highlight: "#217346"
             highlightedText: "white"
-            placeholderText: "#829184"
+            placeholderText: "#66776a"
         }
         modality: Qt.ApplicationModal
         flags: Qt.Dialog
