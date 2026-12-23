@@ -344,15 +344,15 @@ ApplicationWindow {
                 ScrollView { Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     Column { width: parent.width; spacing: 1
                         Repeater { model: root.rows
-                            delegate: Rectangle { width: parent.width; height: 43; color: index % 2 ? "#f7faf7" : "white"
+                            delegate: Rectangle { width: parent.width; height: 48; color: index % 2 ? "#f7faf7" : "white"
                                 RowLayout { anchors.fill: parent; spacing: 8
-                                    Text { text: modelData.date; color: ink; font.pixelSize: 10; Layout.preferredWidth: 90 }
-                                    Text { text: modelData.payee || "—"; color: ink; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 170 }
-                                    Text { text: [modelData.category,modelData.subcategory].filter(Boolean).join(" · ") || "—"; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 160 }
-                                    Text { text: modelData.member || "—"; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 150 }
-                                    Text { text: modelData.account || "—"; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.preferredWidth: 130 }
-                                    Text { text: root.money(modelData.amount); color: modelData.income ? "#217346" : "#b34b4b"; font.pixelSize: 10; font.bold: true; Layout.preferredWidth: 110 }
-                                    Text { text: modelData.note || ""; color: muted; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { text: modelData.date; color: ink; font.pixelSize: 12; Layout.preferredWidth: 90 }
+                                    Text { text: modelData.payee || "—"; color: ink; font.pixelSize: 12; elide: Text.ElideRight; Layout.preferredWidth: 170 }
+                                    Text { text: [modelData.category,modelData.subcategory].filter(Boolean).join(" · ") || "—"; color: muted; font.pixelSize: 12; elide: Text.ElideRight; Layout.preferredWidth: 160 }
+                                    Text { text: modelData.member || "—"; color: muted; font.pixelSize: 12; elide: Text.ElideRight; Layout.preferredWidth: 150 }
+                                    Text { text: modelData.account || "—"; color: muted; font.pixelSize: 12; elide: Text.ElideRight; Layout.preferredWidth: 130 }
+                                    Text { text: root.money(modelData.amount); color: modelData.income ? "#217346" : "#b34b4b"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 110 }
+                                    Text { text: modelData.note || ""; color: muted; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
                                 }
                             }
                         }
